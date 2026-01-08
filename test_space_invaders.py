@@ -308,7 +308,7 @@ class TestAlienHealth:
         # Aliens should have different types
         aliens = create_alien_grid(1)
         assert "type" in aliens[0]
-        assert aliens[0]["type"] in ["basic", "shooter", "tank"]
+        assert aliens[0]["type"] in ["basic", "shooter", "tank", "bouncer"]
 
     def test_should_get_alien_shooting_chance_by_type(self):
         from space_invaders import get_alien_shoot_chance

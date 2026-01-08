@@ -72,6 +72,7 @@ SCREEN_HEIGHT = 600
 SCREEN_TITLE = "Space Invaders"
 
 # Game states
+START = "start"
 PLAYING = "playing"
 SHOP = "shop"
 GAME_OVER = "game_over"
@@ -89,11 +90,19 @@ class SpaceInvadersGame(arcade.Window):
         self.player_data = load_player_data()
         self.initial_coins = self.player_data["total_coins"]
 
-        # Game state
-        self.game_state = PLAYING
+        # Game state - start at START screen
+        self.game_state = START
+        self.game_over_message = ""
 
-        # Initialize new run
-        self.start_new_run()
+        # Initialize placeholder values (will be set in start_new_run)
+        self.player = {"x": 400, "y": 50, "lives": 3, "powerups": {}, "coins": 0}
+        self.bullets = []
+        self.aliens = []
+        self.score = 0
+        self.waves = 0
+        self.boss = None
+        self.powerups = []
+        self.current_powerup_count = 0
 
         # Alien movement state
         self.alien_direction = 1  # 1 for right, -1 for left
@@ -192,6 +201,32 @@ class SpaceInvadersGame(arcade.Window):
                 ),
             )
         )
+
+    def enter_game_over(self):
+        """Transition to game over state"""
+        import random
+
+        # Random "git gud" messages
+        messages = [
+            "Git gud, scrub! 💀",
+            "Try harder next time! 🎮",
+            "You died. Again. Maybe upgrade? 🛍️",
+            "The aliens send their regards... 👽",
+            "Skill issue detected 🔍",
+            "Have you tried not dying? 🤔",
+            "Maybe romance a shopkeeper for help? 💕",
+            "L + Ratio + You died 💀",
+            "Better luck next run! ⚔️",
+            "The void claims another soul... 🌌",
+            "Did you forget to dodge? 🤷",
+            "Those purple bullets don't even damage! 😂",
+            "Pro tip: Don't get hit 🧠",
+            "Game over, man! Game over! 🎬",
+            "Insert coin to continue... oh wait 💰",
+        ]
+
+        self.game_over_message = random.choice(messages)
+        self.game_state = GAME_OVER
 
     def on_update(self, delta_time):
         """Update game state"""
@@ -303,9 +338,9 @@ class SpaceInvadersGame(arcade.Window):
                                 self.player_data["stats"].get("deaths", 0) + 1
                             )
 
-                            # Save and enter shop
+                            # Save and show game over
                             save_player_data(self.player_data)
-                            self.enter_shop()
+                            self.enter_game_over()
                         else:
                             # Respawn with invincibility
                             self.player = respawn_player(self.player)
@@ -566,6 +601,10 @@ class SpaceInvadersGame(arcade.Window):
                 self.player["coins"] = self.player.get("coins", 0) + 5  # Session coins
 
                 self.boss = None
+
+                # Show shop after boss defeat!
+                save_player_data(self.player_data)
+                self.enter_shop()
 
         # Move powerups
         new_powerups = []
@@ -830,13 +869,176 @@ class SpaceInvadersGame(arcade.Window):
             anchor_x="center",
         )
 
+    def draw_start_screen(self):
+        """Render the start screen"""
+        # Title
+        arcade.draw_text(
+            "SPACE INVADERS",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 150,
+            arcade.color.CYAN,
+            60,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Subtitle
+        arcade.draw_text(
+            "🛍️ With Shop & Romance System 💖",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 220,
+            arcade.color.MAGENTA,
+            20,
+            anchor_x="center",
+        )
+
+        # Instructions
+        instructions = [
+            "HOW TO PLAY:",
+            "",
+            "← → : Move ship",
+            "SPACE : Shoot",
+            "",
+            "ENEMIES:",
+            "🔴 Red: Basic alien (damages)",
+            "🟣 Purple: Control inverter (no damage!)",
+            "🟠 Orange: Tank (2 bullets, high HP)",
+            "🔵 Blue: Bouncer (angled bouncing bullets)",
+            "",
+            "SURVIVE, EARN COINS, BUY UPGRADES!",
+            "Romance shopkeepers for bonuses! 💕",
+        ]
+
+        y = 350
+        for line in instructions:
+            color = (
+                arcade.color.YELLOW
+                if ":" in line and line != ":"
+                else arcade.color.WHITE
+            )
+            size = 16 if ":" in line else 14
+            arcade.draw_text(
+                line,
+                SCREEN_WIDTH // 2,
+                y,
+                color,
+                size,
+                anchor_x="center",
+                bold=":" in line,
+            )
+            y -= 25
+
+        # Start prompt
+        arcade.draw_text(
+            "Press ENTER to Start",
+            SCREEN_WIDTH // 2,
+            60,
+            arcade.color.GREEN,
+            24,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Your stats
+        total_coins = self.player_data["total_coins"]
+        extra_lives = self.player_data["permanent_upgrades"].get("extra_lives", 0)
+        arcade.draw_text(
+            f"Total Coins: {total_coins} 💰 | Starting Lives: {3 + extra_lives} ❤️",
+            SCREEN_WIDTH // 2,
+            20,
+            arcade.color.GOLD,
+            14,
+            anchor_x="center",
+        )
+
+    def draw_game_over(self):
+        """Render the game over screen"""
+        # Game over title
+        arcade.draw_text(
+            "GAME OVER",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 150,
+            arcade.color.RED,
+            60,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Git gud message
+        arcade.draw_text(
+            self.game_over_message,
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 220,
+            arcade.color.ORANGE,
+            24,
+            anchor_x="center",
+            width=700,
+            align="center",
+        )
+
+        # Stats
+        arcade.draw_text(
+            f"Final Score: {self.score}",
+            SCREEN_WIDTH // 2,
+            300,
+            arcade.color.YELLOW,
+            20,
+            anchor_x="center",
+        )
+
+        arcade.draw_text(
+            f"Waves Survived: {self.waves}",
+            SCREEN_WIDTH // 2,
+            260,
+            arcade.color.CYAN,
+            20,
+            anchor_x="center",
+        )
+
+        session_coins = self.player.get("coins", 0)
+        arcade.draw_text(
+            f"Coins Earned: {session_coins} 💰",
+            SCREEN_WIDTH // 2,
+            220,
+            arcade.color.GOLD,
+            20,
+            anchor_x="center",
+        )
+
+        # Options
+        arcade.draw_text(
+            "Press ENTER to Continue to Shop",
+            SCREEN_WIDTH // 2,
+            100,
+            arcade.color.GREEN,
+            18,
+            anchor_x="center",
+        )
+
+        arcade.draw_text(
+            "Press ESC to Quit",
+            SCREEN_WIDTH // 2,
+            60,
+            arcade.color.LIGHT_GRAY,
+            14,
+            anchor_x="center",
+        )
+
     def on_draw(self):
         """Render the screen"""
         self.clear()
 
         # Render based on game state
+        if self.game_state == START:
+            self.draw_start_screen()
+            return
+
         if self.game_state == SHOP:
             self.draw_shop()
+            return
+
+        if self.game_state == GAME_OVER:
+            self.draw_game_over()
             return
 
         # PLAYING state rendering
@@ -960,6 +1162,23 @@ class SpaceInvadersGame(arcade.Window):
 
     def on_key_press(self, symbol, modifiers):
         """Handle key presses"""
+        # Start screen controls
+        if self.game_state == START:
+            if symbol == arcade.key.ENTER:
+                self.start_new_run()
+            elif symbol == arcade.key.ESCAPE:
+                self.close()
+            return
+
+        # Game over controls
+        if self.game_state == GAME_OVER:
+            if symbol == arcade.key.ENTER:
+                # Go to shop
+                self.enter_shop()
+            elif symbol == arcade.key.ESCAPE:
+                self.close()
+            return
+
         # Shop controls
         if self.game_state == SHOP:
             if symbol == arcade.key.UP:
