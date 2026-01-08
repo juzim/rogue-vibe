@@ -7,7 +7,7 @@ ALIEN_DROP = 20
 COLLISION_DISTANCE = 30
 POWERUP_DROP_CHANCE = 0.05
 POWERUP_SPEED = 2
-BOSS_HEALTH = 200  # Increased from 50 to 200 (4x harder!)
+BOSS_HEALTH = 30  # Reduced for better gameplay balance
 
 
 def create_player_ship():
@@ -210,7 +210,8 @@ def increment_wave(waves):
 
 
 def is_boss_wave(wave_number):
-    return wave_number > 0 and wave_number % 2 == 0
+    """Check if wave is a boss wave (only waves 2, 4, 6 in 3-sector system)"""
+    return wave_number in [2, 4, 6]
 
 
 def should_alien_shoot(alien, wave):
@@ -353,11 +354,9 @@ def is_player_alive(player):
 
 
 def respawn_player(player):
-    """Respawn player at start position with invincibility frames"""
+    """Respawn player at current position with invincibility frames"""
     return {
         **player,
-        "x": 400,
-        "y": 50,
         "controls_inverted": False,
         "inversion_timer": 0,
         "invincible_frames": 120,  # 2 seconds at 60fps
@@ -826,3 +825,161 @@ def get_dating_choices(shopkeeper_name):
             "hearts_gained": prefs["vault"],
         },
     ]
+
+
+# ============================================================================
+# SECTOR SYSTEM
+# ============================================================================
+
+
+def get_sector_from_wave(wave_number):
+    """Calculate which sector (1-3) based on wave number"""
+    if wave_number <= 2:
+        return 1
+    elif wave_number <= 4:
+        return 2
+    elif wave_number <= 6:
+        return 3
+    else:
+        return 3  # After game complete
+
+
+def is_sector_boss(wave_number):
+    """Check if this wave is a sector-ending boss (waves 2, 4, 6)"""
+    return wave_number in [2, 4, 6]
+
+
+def get_sector_mode(sector_number):
+    """Get gameplay mode for sector"""
+    modes = {1: "invaders", 2: "sidescroll", 3: "jrpg"}
+    return modes.get(sector_number, "invaders")
+
+
+def is_game_complete(wave_number):
+    """Check if player has completed all 3 sectors"""
+    return wave_number > 6
+
+
+def get_next_wave_content(wave_number):
+    """Determine what content to spawn for a given wave number"""
+    if wave_number > 6:
+        return {"type": "complete"}
+    elif wave_number in [2, 4, 6]:
+        return {"type": "boss"}
+    elif wave_number == 3:
+        return {"type": "sidescroll"}
+    elif wave_number == 5:
+        return {"type": "jrpg"}
+    else:
+        # Wave 1, 4 continuation - regular invaders
+        return {"type": "invaders"}
+
+
+# ============================================================================
+# JRPG COMBAT SYSTEM
+# ============================================================================
+
+
+def get_jrpg_player_max_hp(player):
+    """Get player's max HP for JRPG battles (base 100)"""
+    return 100
+
+
+def create_jrpg_battle(wave_number):
+    """Create a JRPG battle with 3 enemies"""
+    import random
+
+    enemy_types = ["basic", "tank", "shooter"]
+    enemies = []
+
+    for i in range(3):
+        enemy_type = random.choice(enemy_types)
+        # Base HP increases with wave
+        base_hp = 20 + (wave_number * 5)
+
+        if enemy_type == "tank":
+            hp = base_hp * 1.5
+        else:
+            hp = base_hp
+
+        enemies.append(
+            {
+                "hp": int(hp),
+                "max_hp": int(hp),
+                "type": enemy_type,
+            }
+        )
+
+    return {
+        "enemies": enemies,
+        "player_hp": 100,
+        "player_max_hp": 100,
+        "turn": "player",
+        "player_defending": False,
+    }
+
+
+def jrpg_player_attack(battle, target_index):
+    """Player attacks a specific enemy"""
+    import random
+
+    # Deal 10-20 damage
+    damage = random.randint(10, 20)
+
+    enemies = battle["enemies"].copy()
+    target = enemies[target_index].copy()
+
+    target["hp"] = target["hp"] - damage
+
+    # Remove enemy if dead
+    if target["hp"] <= 0:
+        enemies.pop(target_index)
+    else:
+        enemies[target_index] = target
+
+    return {
+        **battle,
+        "enemies": enemies,
+        "turn": "enemy",
+    }
+
+
+def jrpg_player_defend(battle):
+    """Player defends (reduces incoming damage)"""
+    return {
+        **battle,
+        "player_defending": True,
+        "turn": "enemy",
+    }
+
+
+def jrpg_enemy_turn(battle):
+    """Enemy AI takes its turn (random attack or defend)"""
+    import random
+
+    # Random enemy action (for now just attack)
+    # Deal 5-15 damage
+    damage = random.randint(5, 15)
+
+    # If player defending, reduce damage by 50%
+    if battle["player_defending"]:
+        damage = damage // 2
+
+    new_hp = battle["player_hp"] - damage
+
+    return {
+        **battle,
+        "player_hp": new_hp,
+        "turn": "player",
+        "player_defending": False,  # Reset defending flag
+    }
+
+
+def is_jrpg_battle_won(battle):
+    """Check if battle is won (all enemies defeated)"""
+    return len(battle["enemies"]) == 0
+
+
+def is_jrpg_battle_lost(battle):
+    """Check if battle is lost (player HP <= 0)"""
+    return battle["player_hp"] <= 0

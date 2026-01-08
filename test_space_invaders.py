@@ -507,7 +507,7 @@ class TestLivesSystem:
         assert is_player_alive(alive_player) is True
         assert is_player_alive(dead_player) is False
 
-    def test_should_respawn_player_at_start_position(self):
+    def test_should_respawn_player_at_current_position(self):
         from space_invaders import respawn_player
 
         player = {
@@ -521,8 +521,9 @@ class TestLivesSystem:
 
         respawned = respawn_player(player)
 
-        assert respawned["x"] == 400
-        assert respawned["y"] == 50
+        # Player should keep their current position
+        assert respawned["x"] == 200
+        assert respawned["y"] == 100
         assert respawned["lives"] == 2
         assert respawned["controls_inverted"] is False
         assert respawned["inversion_timer"] == 0
@@ -781,3 +782,295 @@ class TestRomanceSystem:
         assert len(choices) == 4
         assert all("text" in choice for choice in choices)
         assert all("hearts_gained" in choice for choice in choices)
+
+
+class TestSectorSystem:
+    """Test suite for 3-sector game progression"""
+
+    def test_should_calculate_sector_from_wave(self):
+        from space_invaders import get_sector_from_wave
+
+        # Sector 1: Waves 1-2
+        assert get_sector_from_wave(1) == 1
+        assert get_sector_from_wave(2) == 1
+
+        # Sector 2: Waves 3-4
+        assert get_sector_from_wave(3) == 2
+        assert get_sector_from_wave(4) == 2
+
+        # Sector 3: Waves 5-6
+        assert get_sector_from_wave(5) == 3
+        assert get_sector_from_wave(6) == 3
+
+    def test_should_identify_sector_boss_waves(self):
+        from space_invaders import is_sector_boss
+
+        assert is_sector_boss(2) is True  # Sector 1 boss
+        assert is_sector_boss(4) is True  # Sector 2 boss
+        assert is_sector_boss(6) is True  # Sector 3 boss
+        assert is_sector_boss(1) is False
+        assert is_sector_boss(3) is False
+
+    def test_should_get_sector_mode(self):
+        from space_invaders import get_sector_mode
+
+        assert get_sector_mode(1) == "invaders"
+        assert get_sector_mode(2) == "sidescroll"
+        assert get_sector_mode(3) == "jrpg"
+
+    def test_should_detect_game_completion(self):
+        from space_invaders import is_game_complete
+
+        assert is_game_complete(7) is True
+        assert is_game_complete(6) is False
+
+
+class TestJRPGCombat:
+    """Test suite for turn-based JRPG combat system"""
+
+    def test_should_create_jrpg_battle(self):
+        from space_invaders import create_jrpg_battle
+
+        battle = create_jrpg_battle(wave_number=5)
+
+        # Should have 3 enemies
+        assert len(battle["enemies"]) == 3
+        assert battle["player_hp"] == 100
+        assert battle["player_max_hp"] == 100
+        assert battle["turn"] == "player"
+        assert battle["player_defending"] is False
+
+    def test_should_create_enemies_with_health_based_on_wave(self):
+        from space_invaders import create_jrpg_battle
+
+        battle = create_jrpg_battle(wave_number=5)
+
+        # Each enemy should have health
+        for enemy in battle["enemies"]:
+            assert "hp" in enemy
+            assert "max_hp" in enemy
+            assert enemy["hp"] > 0
+            assert "type" in enemy
+
+    def test_should_player_attack_deal_damage(self):
+        from space_invaders import jrpg_player_attack
+
+        battle = {
+            "enemies": [
+                {"hp": 30, "max_hp": 30, "type": "basic"},
+                {"hp": 30, "max_hp": 30, "type": "basic"},
+                {"hp": 30, "max_hp": 30, "type": "basic"},
+            ],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "player",
+            "player_defending": False,
+        }
+
+        # Attack first enemy (index 0)
+        result = jrpg_player_attack(battle, target_index=0)
+
+        # Enemy should take damage (10-20 damage)
+        assert result["enemies"][0]["hp"] < 30
+        assert result["enemies"][0]["hp"] >= 10  # At least some HP left
+        # Turn should switch to enemy
+        assert result["turn"] == "enemy"
+
+    def test_should_player_attack_kill_enemy(self):
+        from space_invaders import jrpg_player_attack
+
+        battle = {
+            "enemies": [
+                {"hp": 5, "max_hp": 30, "type": "basic"},
+                {"hp": 30, "max_hp": 30, "type": "basic"},
+            ],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "player",
+            "player_defending": False,
+        }
+
+        result = jrpg_player_attack(battle, target_index=0)
+
+        # Enemy should be removed when HP <= 0
+        assert len(result["enemies"]) == 1
+        assert result["enemies"][0]["hp"] == 30
+
+    def test_should_player_defend_reduce_damage(self):
+        from space_invaders import jrpg_player_defend
+
+        battle = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "player",
+            "player_defending": False,
+        }
+
+        result = jrpg_player_defend(battle)
+
+        # Player should be defending
+        assert result["player_defending"] is True
+        # Turn should switch to enemy
+        assert result["turn"] == "enemy"
+
+    def test_should_enemy_attack_deal_damage(self):
+        from space_invaders import jrpg_enemy_turn
+
+        battle = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "enemy",
+            "player_defending": False,
+        }
+
+        result = jrpg_enemy_turn(battle)
+
+        # Player should take damage (5-15 damage normally)
+        assert result["player_hp"] < 100
+        # Turn should switch back to player
+        assert result["turn"] == "player"
+        # Defending flag should reset
+        assert result["player_defending"] is False
+
+    def test_should_defending_reduce_damage_taken(self):
+        from space_invaders import jrpg_enemy_turn
+
+        # Test with defending
+        battle_defending = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "enemy",
+            "player_defending": True,
+        }
+
+        # Test without defending
+        battle_normal = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 100,
+            "player_max_hp": 100,
+            "turn": "enemy",
+            "player_defending": False,
+        }
+
+        # Run multiple times to account for randomness
+        total_damage_defending = 0
+        total_damage_normal = 0
+
+        for _ in range(10):
+            result_def = jrpg_enemy_turn(battle_defending.copy())
+            result_norm = jrpg_enemy_turn(battle_normal.copy())
+
+            total_damage_defending += 100 - result_def["player_hp"]
+            total_damage_normal += 100 - result_norm["player_hp"]
+
+        # Defending should reduce total damage
+        assert total_damage_defending < total_damage_normal
+
+    def test_should_check_if_battle_won(self):
+        from space_invaders import is_jrpg_battle_won
+
+        # Battle won - no enemies
+        battle_won = {
+            "enemies": [],
+            "player_hp": 50,
+        }
+        assert is_jrpg_battle_won(battle_won) is True
+
+        # Battle not won - enemies remain
+        battle_ongoing = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 50,
+        }
+        assert is_jrpg_battle_won(battle_ongoing) is False
+
+    def test_should_check_if_battle_lost(self):
+        from space_invaders import is_jrpg_battle_lost
+
+        # Battle lost - player HP <= 0
+        battle_lost = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 0,
+        }
+        assert is_jrpg_battle_lost(battle_lost) is True
+
+        # Battle not lost - player HP > 0
+        battle_ongoing = {
+            "enemies": [{"hp": 30, "max_hp": 30, "type": "basic"}],
+            "player_hp": 10,
+        }
+        assert is_jrpg_battle_lost(battle_ongoing) is False
+
+    def test_should_get_player_max_hp_from_lives(self):
+        from space_invaders import get_jrpg_player_max_hp
+
+        player_3_lives = {"lives": 3}
+        assert get_jrpg_player_max_hp(player_3_lives) == 100
+
+        player_5_lives = {"lives": 5}
+        assert get_jrpg_player_max_hp(player_5_lives) == 100  # Base HP always 100
+
+
+class TestWaveProgression:
+    """Test suite for proper wave progression through sectors"""
+
+    def test_should_identify_correct_boss_waves_only(self):
+        from space_invaders import is_boss_wave
+
+        # Boss waves in 3-sector system
+        assert is_boss_wave(2) is True  # Sector 1 boss
+        assert is_boss_wave(4) is True  # Sector 2 boss
+        assert is_boss_wave(6) is True  # Sector 3 boss
+
+        # Regular waves
+        assert is_boss_wave(1) is False  # Sector 1 regular
+        assert is_boss_wave(3) is False  # Sector 2 regular
+        assert is_boss_wave(5) is False  # Sector 3 regular
+
+        # After game complete - no more bosses
+        assert is_boss_wave(7) is False
+        assert is_boss_wave(8) is False
+
+    def test_should_determine_next_wave_content_after_wave_1(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 1 → wave 2 is boss
+        content = get_next_wave_content(wave_number=2)
+        assert content["type"] == "boss"
+
+    def test_should_determine_next_wave_content_after_wave_2_boss(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 2 boss → wave 3 is sidescroll
+        content = get_next_wave_content(wave_number=3)
+        assert content["type"] == "sidescroll"
+
+    def test_should_determine_next_wave_content_after_wave_3_sidescroll(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 3 sidescroll → wave 4 is boss
+        content = get_next_wave_content(wave_number=4)
+        assert content["type"] == "boss"
+
+    def test_should_determine_next_wave_content_after_wave_4_boss(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 4 boss → wave 5 is JRPG
+        content = get_next_wave_content(wave_number=5)
+        assert content["type"] == "jrpg"
+
+    def test_should_determine_next_wave_content_after_wave_5_jrpg(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 5 JRPG → wave 6 is boss
+        content = get_next_wave_content(wave_number=6)
+        assert content["type"] == "boss"
+
+    def test_should_determine_game_complete_after_wave_6(self):
+        from space_invaders import get_next_wave_content
+
+        # After wave 6 boss → game complete
+        content = get_next_wave_content(wave_number=7)
+        assert content["type"] == "complete"

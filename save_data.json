@@ -1,16 +1,16 @@
 {
-  "total_coins": 18,
-  "lifetime_coins_spent": 220,
+  "total_coins": 62,
+  "lifetime_coins_spent": 1235,
   "permanent_upgrades": {
-    "extra_lives": 0,
+    "extra_lives": 1,
     "starting_spread": 3,
-    "starting_speed": 2,
-    "starting_count": 2,
-    "coin_magnet": 1,
+    "starting_speed": 3,
+    "starting_count": 3,
+    "coin_magnet": 2,
     "shield_generator": 0,
     "second_chance": false,
-    "bullet_time": false,
-    "piercing_rounds": 0,
+    "bullet_time": true,
+    "piercing_rounds": 3,
     "boss_slayer": false,
     "lucky_clover": 0,
     "regeneration": false,
@@ -30,9 +30,9 @@
       "coins_spent": 49
     },
     "blorp": {
-      "hearts": 0,
+      "hearts": 5,
       "romanced": false,
-      "coins_spent": 0
+      "coins_spent": 1005
     },
     "gleep": {
       "hearts": 4,
@@ -47,14 +47,14 @@
     "boltz": {
       "hearts": 0,
       "romanced": false,
-      "coins_spent": 0
+      "coins_spent": 10
     }
   },
   "stats": {
     "total_runs": 0,
     "highest_wave": 0,
     "total_kills": 0,
-    "bosses_defeated": 15,
-    "deaths": 12
+    "bosses_defeated": 33,
+    "deaths": 15
   }
 }

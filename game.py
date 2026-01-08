@@ -64,6 +64,20 @@ from space_invaders import (
     update_shopkeeper_hearts,
     get_romance_bonus,
     apply_romance_discount,
+    # Sector system
+    get_sector_from_wave,
+    get_sector_mode,
+    is_sector_boss,
+    is_game_complete,
+    get_next_wave_content,
+    # JRPG combat
+    create_jrpg_battle,
+    jrpg_player_attack,
+    jrpg_player_defend,
+    jrpg_enemy_turn,
+    is_jrpg_battle_won,
+    is_jrpg_battle_lost,
+    get_jrpg_player_max_hp,
 )
 
 # Game constants
@@ -74,6 +88,8 @@ SCREEN_TITLE = "Space Invaders"
 # Game states
 START = "start"
 PLAYING = "playing"
+SIDESCROLL = "sidescroll"
+JRPG = "jrpg"
 SHOP = "shop"
 GAME_OVER = "game_over"
 
@@ -112,6 +128,8 @@ class SpaceInvadersGame(arcade.Window):
         # Player movement state
         self.left_pressed = False
         self.right_pressed = False
+        self.up_pressed = False
+        self.down_pressed = False
 
         # Shooting state
         self.shoot_cooldown = 0
@@ -125,6 +143,19 @@ class SpaceInvadersGame(arcade.Window):
         self.shopkeeper_sprite = None
         self.shopkeeper_sprite_list = None
         self.shopkeeper_anim_frame = 0
+
+        # Sidescroll state
+        self.sidescroll_scroll_x = 0
+        self.sidescroll_enemies = []
+        self.sidescroll_duration = 0
+        self.sidescroll_max_duration = 600  # 10 seconds at 60fps
+
+        # JRPG state
+        self.jrpg_battle = None
+        self.jrpg_menu_index = 0  # 0=Attack, 1=Defend, 2=Skills
+        self.jrpg_target_index = 0  # Which enemy to target
+        self.jrpg_in_target_select = False
+        self.jrpg_battle_message = ""
 
         # Create sprite lists
         self.player_sprite_list = arcade.SpriteList()
@@ -228,8 +259,153 @@ class SpaceInvadersGame(arcade.Window):
         self.game_over_message = random.choice(messages)
         self.game_state = GAME_OVER
 
+    def enter_sidescroll(self):
+        """Enter side-scrolling mode"""
+        self.game_state = SIDESCROLL
+        self.sidescroll_scroll_x = 0
+        self.sidescroll_duration = 0
+        self.sidescroll_enemies = []
+
+        # Spawn initial enemies for sidescroll
+        for i in range(5):
+            enemy = {
+                "x": SCREEN_WIDTH + i * 150,
+                "y": 200 + (i % 3) * 100,
+                "type": "basic",
+                "health": 1,
+            }
+            self.sidescroll_enemies.append(enemy)
+
+    def enter_jrpg(self):
+        """Enter JRPG combat mode"""
+        self.game_state = JRPG
+        # Create battle with current wave number
+        self.jrpg_battle = create_jrpg_battle(self.waves)
+        # Sync player HP with lives (100 base HP)
+        self.jrpg_battle["player_hp"] = get_jrpg_player_max_hp(self.player)
+        self.jrpg_battle["player_max_hp"] = get_jrpg_player_max_hp(self.player)
+        self.jrpg_menu_index = 0
+        self.jrpg_target_index = 0
+        self.jrpg_in_target_select = False
+        self.jrpg_battle_message = "Battle Start!"
+
+    def update_sidescroll(self):
+        """Update sidescroll mode"""
+        # Scroll background
+        self.sidescroll_scroll_x += 3
+
+        # Move player (can move up/down/left/right in sidescroll!)
+        if self.left_pressed:
+            self.player["x"] = max(20, self.player["x"] - 5)
+        if self.right_pressed:
+            self.player["x"] = min(SCREEN_WIDTH - 20, self.player["x"] + 5)
+
+        # Vertical movement in sidescroll
+        if self.up_pressed:
+            self.player["y"] = min(SCREEN_HEIGHT - 50, self.player["y"] + 5)
+        if self.down_pressed:
+            self.player["y"] = max(50, self.player["y"] - 5)
+
+        # Move enemies from right to left
+        new_enemies = []
+        for enemy in self.sidescroll_enemies:
+            enemy["x"] -= 2  # Scroll speed
+            if enemy["x"] > -50:  # Keep if still visible
+                new_enemies.append(enemy)
+        self.sidescroll_enemies = new_enemies
+
+        # Spawn new enemies
+        if len(self.sidescroll_enemies) < 8 and self.sidescroll_duration % 60 == 0:
+            import random
+
+            enemy = {
+                "x": SCREEN_WIDTH + 50,
+                "y": random.randint(100, SCREEN_HEIGHT - 100),
+                "type": random.choice(["basic", "shooter", "bouncer"]),
+                "health": 2,
+            }
+            self.sidescroll_enemies.append(enemy)
+
+        # Handle shooting
+        if self.shoot_cooldown > 0:
+            self.shoot_cooldown -= 1
+
+        if self.space_pressed and self.shoot_cooldown == 0:
+            bullet = {"x": self.player["x"] + 20, "y": self.player["y"], "enemy": False}
+            self.bullets.append(bullet)
+            self.shoot_cooldown = self.shoot_speed
+
+        # Move bullets (rightward in sidescroll!)
+        new_bullets = []
+        for bullet in self.bullets:
+            bullet["x"] += 10  # Move right
+            if bullet["x"] < SCREEN_WIDTH:
+                # Check collisions with enemies
+                hit = False
+                for enemy in self.sidescroll_enemies[:]:
+                    if check_collision(bullet, enemy):
+                        enemy["health"] -= 1
+                        if enemy["health"] <= 0:
+                            self.sidescroll_enemies.remove(enemy)
+                            self.score = increase_score(self.score, 10)
+                        hit = True
+                        break
+                if not hit:
+                    new_bullets.append(bullet)
+        self.bullets = new_bullets
+
+        # Increment duration
+        self.sidescroll_duration += 1
+
+        # End sidescroll after duration
+        if self.sidescroll_duration >= self.sidescroll_max_duration:
+            # Return to normal gameplay
+            self.game_state = PLAYING
+            self.bullets = []
+            self.player["y"] = 50  # Reset to bottom
+
     def on_update(self, delta_time):
         """Update game state"""
+        # Handle JRPG state
+        if self.game_state == JRPG and self.jrpg_battle:
+            # Check battle end conditions
+            if is_jrpg_battle_won(self.jrpg_battle):
+                # Battle won - return to normal gameplay
+                self.game_state = PLAYING
+                self.jrpg_battle = None
+                # Continue to next wave
+            elif is_jrpg_battle_lost(self.jrpg_battle):
+                # Battle lost - player takes damage based on HP lost
+                # Each 33 HP lost = 1 life lost
+                hp_lost = (
+                    self.jrpg_battle["player_max_hp"] - self.jrpg_battle["player_hp"]
+                )
+                lives_to_lose = max(1, hp_lost // 33)
+
+                for _ in range(lives_to_lose):
+                    if is_player_alive(self.player):
+                        self.player = lose_life(self.player)
+
+                # Check if player dead
+                if not is_player_alive(self.player):
+                    self.enter_game_over()
+                else:
+                    # Respawn and return to gameplay
+                    self.player = respawn_player(self.player)
+                    self.game_state = PLAYING
+                    self.jrpg_battle = None
+            return
+
+        # Handle sidescroll state
+        if self.game_state == SIDESCROLL:
+            self.update_sidescroll()
+            return
+
+        # Handle sidescroll state
+        if self.game_state == SIDESCROLL:
+            self.update_sidescroll()
+            return
+
         # Handle shop state separately
         if self.game_state == SHOP:
             # Animate shopkeeper (recreate sprite every 10 frames for bobbing)
@@ -443,14 +619,27 @@ class SpaceInvadersGame(arcade.Window):
             self.player["coins"] = self.player.get("coins", 0) + 1  # Session coins
 
             self.waves = increment_wave(self.waves)
-            if is_boss_wave(self.waves):
+
+            # Determine what content to spawn for this wave
+            content = get_next_wave_content(self.waves)
+
+            if content["type"] == "complete":
+                # TODO: Victory screen after wave 6
+                pass
+            elif content["type"] == "boss":
                 # Spawn boss with random traits
                 self.boss = create_boss()
                 self.boss = assign_boss_traits(self.boss)
                 self.boss["action_counter"] = 0
                 self.boss["direction"] = 1
-            else:
-                # Spawn new alien wave
+            elif content["type"] == "sidescroll":
+                # Enter sidescroll mode at wave 3
+                self.enter_sidescroll()
+            elif content["type"] == "jrpg":
+                # Enter JRPG mode at wave 5
+                self.enter_jrpg()
+            elif content["type"] == "invaders":
+                # Regular invaders mode
                 self.aliens = create_alien_grid(self.waves)
 
         # Boss AI and trait behaviors
@@ -602,7 +791,8 @@ class SpaceInvadersGame(arcade.Window):
 
                 self.boss = None
 
-                # Show shop after boss defeat!
+                # After boss defeat, go to shop
+                # Wave will increment on next frame when wave complete check runs
                 save_player_data(self.player_data)
                 self.enter_shop()
 
@@ -850,7 +1040,7 @@ class SpaceInvadersGame(arcade.Window):
 
         # Draw controls
         arcade.draw_text(
-            "[↑↓] Navigate  [ENTER] Purchase  [R] Start Run  [ESC] Quit",
+            "[↑↓] Navigate  [ENTER] Purchase  [R] Continue  [ESC] Quit",
             SCREEN_WIDTH // 2,
             30,
             arcade.color.LIGHT_GRAY,
@@ -1024,6 +1214,189 @@ class SpaceInvadersGame(arcade.Window):
             anchor_x="center",
         )
 
+    def draw_sidescroll(self):
+        """Render sidescroll mode"""
+        # Draw scrolling background effect
+        for i in range(0, SCREEN_WIDTH + 100, 100):
+            x = i - (self.sidescroll_scroll_x % 100)
+            arcade.draw_line(x, 0, x, SCREEN_HEIGHT, arcade.color.DARK_GRAY, 1)
+
+        # Draw player
+        self.player_sprite.center_x = self.player["x"]
+        self.player_sprite.center_y = self.player["y"]
+        self.player_sprite_list.draw()
+
+        # Draw enemies
+        self.alien_sprite_list.clear()
+        for enemy in self.sidescroll_enemies:
+            alien_sprite = create_alien_sprite(enemy.get("type", "basic"))
+            alien_sprite.center_x = enemy["x"]
+            alien_sprite.center_y = enemy["y"]
+            self.alien_sprite_list.append(alien_sprite)
+        self.alien_sprite_list.draw()
+
+        # Draw bullets
+        self.bullet_sprite_list.clear()
+        for bullet in self.bullets:
+            bullet_sprite = create_bullet_sprite(is_enemy=bullet.get("enemy", False))
+            bullet_sprite.center_x = bullet["x"]
+            bullet_sprite.center_y = bullet["y"]
+            self.bullet_sprite_list.append(bullet_sprite)
+        self.bullet_sprite_list.draw()
+
+        # Draw UI
+        arcade.draw_text(
+            "SIDE-SCROLLING BONUS STAGE!",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 30,
+            arcade.color.CYAN,
+            20,
+            anchor_x="center",
+            bold=True,
+        )
+
+        time_left = (self.sidescroll_max_duration - self.sidescroll_duration) // 60
+        arcade.draw_text(
+            f"Time: {time_left}s | Score: {self.score}",
+            10,
+            SCREEN_HEIGHT - 60,
+            arcade.color.YELLOW,
+            16,
+        )
+
+    def draw_jrpg(self):
+        """Render JRPG combat mode"""
+        if not self.jrpg_battle:
+            return
+
+        # Draw title
+        arcade.draw_text(
+            "JRPG BATTLE!",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 40,
+            arcade.color.GOLD,
+            24,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Draw player HP
+        player_hp = self.jrpg_battle["player_hp"]
+        player_max_hp = self.jrpg_battle["player_max_hp"]
+        hp_percent = player_hp / player_max_hp
+
+        # HP bar as text blocks
+        hp_blocks = int(hp_percent * 20)
+        hp_bar = "█" * hp_blocks + "░" * (20 - hp_blocks)
+
+        arcade.draw_text(
+            f"Player HP: {player_hp}/{player_max_hp}",
+            150,
+            SCREEN_HEIGHT - 100,
+            arcade.color.GREEN if hp_percent > 0.5 else arcade.color.RED,
+            16,
+            anchor_x="center",
+            bold=True,
+        )
+        arcade.draw_text(
+            hp_bar,
+            150,
+            SCREEN_HEIGHT - 125,
+            arcade.color.GREEN if hp_percent > 0.5 else arcade.color.RED,
+            14,
+            anchor_x="center",
+        )
+
+        # Draw enemies
+        enemies = self.jrpg_battle["enemies"]
+        for i, enemy in enumerate(enemies):
+            y_pos = 400 - i * 80
+
+            # Enemy name and HP
+            enemy_name = enemy["type"].capitalize()
+            arcade.draw_text(
+                f"{i + 1}. {enemy_name}",
+                500,
+                y_pos + 20,
+                arcade.color.CYAN
+                if i == self.jrpg_target_index
+                else arcade.color.WHITE,
+                16,
+                bold=i == self.jrpg_target_index,
+            )
+
+            # Enemy HP bar as text
+            hp_percent = enemy["hp"] / enemy["max_hp"]
+            hp_blocks = int(hp_percent * 10)
+            hp_bar = "█" * hp_blocks + "░" * (10 - hp_blocks)
+
+            arcade.draw_text(
+                f"HP: {hp_bar} {enemy['hp']}/{enemy['max_hp']}",
+                500,
+                y_pos - 5,
+                arcade.color.RED if hp_percent < 0.5 else arcade.color.WHITE,
+                12,
+            )
+
+        # Draw menu
+        menu_options = ["Attack", "Defend", "Skills (TODO)"]
+
+        if self.jrpg_in_target_select:
+            arcade.draw_text(
+                "Select Target (↑↓ to choose, ENTER to confirm)",
+                SCREEN_WIDTH // 2,
+                150,
+                arcade.color.YELLOW,
+                14,
+                anchor_x="center",
+            )
+        else:
+            arcade.draw_text(
+                "Your Turn:",
+                100,
+                200,
+                arcade.color.WHITE,
+                18,
+                bold=True,
+            )
+
+            for i, option in enumerate(menu_options):
+                y = 160 - i * 30
+                color = (
+                    arcade.color.YELLOW
+                    if i == self.jrpg_menu_index
+                    else arcade.color.WHITE
+                )
+                prefix = "→ " if i == self.jrpg_menu_index else "  "
+                arcade.draw_text(
+                    f"{prefix}{option}",
+                    100,
+                    y,
+                    color,
+                    16,
+                )
+
+        # Draw battle message
+        if self.jrpg_battle_message:
+            arcade.draw_text(
+                self.jrpg_battle_message,
+                SCREEN_WIDTH // 2,
+                50,
+                arcade.color.CYAN,
+                14,
+                anchor_x="center",
+            )
+
+        # Draw controls
+        arcade.draw_text(
+            "[↑↓] Navigate  [ENTER] Confirm  [ESC] Back",
+            SCREEN_WIDTH // 2,
+            20,
+            arcade.color.LIGHT_GRAY,
+            12,
+            anchor_x="center",
+        )
+
     def on_draw(self):
         """Render the screen"""
         self.clear()
@@ -1039,6 +1412,14 @@ class SpaceInvadersGame(arcade.Window):
 
         if self.game_state == GAME_OVER:
             self.draw_game_over()
+            return
+
+        if self.game_state == SIDESCROLL:
+            self.draw_sidescroll()
+            return
+
+        if self.game_state == JRPG:
+            self.draw_jrpg()
             return
 
         # PLAYING state rendering
@@ -1179,6 +1560,62 @@ class SpaceInvadersGame(arcade.Window):
                 self.close()
             return
 
+        # JRPG controls
+        if self.game_state == JRPG and self.jrpg_battle:
+            if self.jrpg_in_target_select:
+                # In target selection mode
+                if symbol == arcade.key.UP:
+                    self.jrpg_target_index = max(0, self.jrpg_target_index - 1)
+                elif symbol == arcade.key.DOWN:
+                    max_index = len(self.jrpg_battle["enemies"]) - 1
+                    self.jrpg_target_index = min(max_index, self.jrpg_target_index + 1)
+                elif symbol == arcade.key.ENTER:
+                    # Execute attack on selected target
+                    self.jrpg_battle = jrpg_player_attack(
+                        self.jrpg_battle, self.jrpg_target_index
+                    )
+                    self.jrpg_battle_message = (
+                        f"You attacked enemy {self.jrpg_target_index + 1}!"
+                    )
+                    self.jrpg_in_target_select = False
+
+                    # Enemy turn if battle not over
+                    if not is_jrpg_battle_won(
+                        self.jrpg_battle
+                    ) and not is_jrpg_battle_lost(self.jrpg_battle):
+                        self.jrpg_battle = jrpg_enemy_turn(self.jrpg_battle)
+                        self.jrpg_battle_message = "Enemy attacked!"
+                elif symbol == arcade.key.ESCAPE:
+                    # Cancel target selection
+                    self.jrpg_in_target_select = False
+                    self.jrpg_battle_message = ""
+            else:
+                # In menu selection mode
+                if symbol == arcade.key.UP:
+                    self.jrpg_menu_index = max(0, self.jrpg_menu_index - 1)
+                elif symbol == arcade.key.DOWN:
+                    self.jrpg_menu_index = min(2, self.jrpg_menu_index + 1)
+                elif symbol == arcade.key.ENTER:
+                    if self.jrpg_menu_index == 0:  # Attack
+                        self.jrpg_in_target_select = True
+                        self.jrpg_target_index = 0
+                        self.jrpg_battle_message = "Select target..."
+                    elif self.jrpg_menu_index == 1:  # Defend
+                        self.jrpg_battle = jrpg_player_defend(self.jrpg_battle)
+                        self.jrpg_battle_message = "You defend!"
+
+                        # Enemy turn
+                        if not is_jrpg_battle_won(
+                            self.jrpg_battle
+                        ) and not is_jrpg_battle_lost(self.jrpg_battle):
+                            self.jrpg_battle = jrpg_enemy_turn(self.jrpg_battle)
+                            self.jrpg_battle_message = (
+                                "Enemy attacked! (Damage reduced)"
+                            )
+                    elif self.jrpg_menu_index == 2:  # Skills
+                        self.jrpg_battle_message = "Skills not implemented yet!"
+            return
+
         # Shop controls
         if self.game_state == SHOP:
             if symbol == arcade.key.UP:
@@ -1211,18 +1648,22 @@ class SpaceInvadersGame(arcade.Window):
                         # Save immediately
                         save_player_data(self.player_data)
             elif symbol == arcade.key.R:
-                # Start new run
+                # Continue playing (don't reset waves!)
                 save_player_data(self.player_data)
-                self.start_new_run()
+                self.game_state = PLAYING
             elif symbol == arcade.key.ESCAPE:
                 self.close()
             return
 
-        # Playing controls
+        # Playing and sidescroll controls
         if symbol == arcade.key.LEFT:
             self.left_pressed = True
         elif symbol == arcade.key.RIGHT:
             self.right_pressed = True
+        elif symbol == arcade.key.UP:
+            self.up_pressed = True
+        elif symbol == arcade.key.DOWN:
+            self.down_pressed = True
         elif symbol == arcade.key.SPACE:
             self.space_pressed = True
         elif symbol == arcade.key.ESCAPE:
@@ -1235,6 +1676,10 @@ class SpaceInvadersGame(arcade.Window):
             self.left_pressed = False
         elif symbol == arcade.key.RIGHT:
             self.right_pressed = False
+        elif symbol == arcade.key.UP:
+            self.up_pressed = False
+        elif symbol == arcade.key.DOWN:
+            self.down_pressed = False
         elif symbol == arcade.key.SPACE:
             self.space_pressed = False
 
