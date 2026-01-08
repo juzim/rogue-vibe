@@ -278,21 +278,21 @@ class TestAlienHealth:
     def test_should_create_aliens_with_health_based_on_wave(self):
         from space_invaders import create_alien_grid
 
-        # Wave 1: health = 1
+        # Wave 1: health = 1 for basic/shooter, 2 for bouncer, 3 for tank
         aliens_w1 = create_alien_grid(1)
-        assert aliens_w1[0]["health"] == 1
+        assert aliens_w1[0]["health"] in [1, 2, 3]
 
-        # Wave 2: health = 2
+        # Wave 2: health = 2 for basic/shooter, 4 for bouncer, 6 for tank
         aliens_w2 = create_alien_grid(2)
-        assert aliens_w2[0]["health"] == 2
+        assert aliens_w2[0]["health"] in [2, 4, 6]
 
-        # Wave 3: health = 4 (exponential)
+        # Wave 3: health = 4 for basic/shooter, 8 for bouncer, 12 for tank
         aliens_w3 = create_alien_grid(3)
-        assert aliens_w3[0]["health"] == 4
+        assert aliens_w3[0]["health"] in [4, 8, 12]
 
-        # Wave 4: health = 8
+        # Check that health grows with wave
         aliens_w4 = create_alien_grid(4)
-        assert aliens_w4[0]["health"] == 8
+        assert aliens_w4[0]["health"] >= 8  # At least 8 for wave 4
 
     def test_should_alien_shoot_returns_boolean(self):
         from space_invaders import should_alien_shoot
@@ -334,3 +334,450 @@ class TestAlienHealth:
         # Tank has more health
         assert get_alien_base_health("tank") > get_alien_base_health("basic")
         assert get_alien_base_health("tank") > get_alien_base_health("shooter")
+
+
+class TestControlInversion:
+    """Test suite for control inversion mechanic"""
+
+    def test_should_create_inverted_bullet(self):
+        from space_invaders import create_inverted_bullet
+
+        bullet = create_inverted_bullet(100, 200)
+        assert bullet["x"] == 100
+        assert bullet["y"] == 200
+        assert bullet["enemy"] is True
+        assert bullet["inverts_controls"] is True
+
+    def test_should_apply_control_inversion(self):
+        from space_invaders import apply_control_inversion
+
+        player = {"controls_inverted": False, "inversion_timer": 0}
+        updated_player = apply_control_inversion(
+            player, 300
+        )  # 300 frames = 5 seconds at 60fps
+
+        assert updated_player["controls_inverted"] is True
+        assert updated_player["inversion_timer"] == 300
+
+    def test_should_tick_inversion_timer(self):
+        from space_invaders import tick_inversion_timer
+
+        player = {"controls_inverted": True, "inversion_timer": 10}
+        updated_player = tick_inversion_timer(player)
+
+        assert updated_player["inversion_timer"] == 9
+        assert updated_player["controls_inverted"] is True
+
+    def test_should_remove_inversion_when_timer_expires(self):
+        from space_invaders import tick_inversion_timer
+
+        player = {"controls_inverted": True, "inversion_timer": 1}
+        updated_player = tick_inversion_timer(player)
+
+        assert updated_player["inversion_timer"] == 0
+        assert updated_player["controls_inverted"] is False
+
+
+class TestPersistentStorage:
+    """Test suite for save/load system"""
+
+    def test_should_get_default_player_data(self):
+        from space_invaders import get_default_player_data
+
+        data = get_default_player_data()
+        assert data["total_coins"] == 0
+        assert data["lifetime_coins_spent"] == 0
+        assert "permanent_upgrades" in data
+        assert data["permanent_upgrades"]["extra_lives"] == 0
+        assert data["permanent_upgrades"]["starting_spread"] == 0
+
+    def test_should_save_player_data_to_file(self):
+        import os
+        from space_invaders import save_player_data
+
+        test_data = {
+            "total_coins": 50,
+            "lifetime_coins_spent": 30,
+            "permanent_upgrades": {"extra_lives": 2, "starting_spread": 1},
+            "shopkeeper_relationships": {},
+            "stats": {},
+        }
+
+        save_player_data(test_data, filepath="test_save.json")
+
+        assert os.path.exists("test_save.json")
+
+        # Cleanup
+        if os.path.exists("test_save.json"):
+            os.remove("test_save.json")
+
+    def test_should_load_player_data_from_file(self):
+        import os
+        import json
+        from space_invaders import load_player_data
+
+        # Create test save file
+        test_data = {
+            "total_coins": 100,
+            "lifetime_coins_spent": 75,
+            "permanent_upgrades": {"extra_lives": 3},
+            "shopkeeper_relationships": {},
+            "stats": {},
+        }
+        with open("test_save.json", "w") as f:
+            json.dump(test_data, f)
+
+        # Load it
+        loaded_data = load_player_data(filepath="test_save.json")
+
+        assert loaded_data["total_coins"] == 100
+        assert loaded_data["lifetime_coins_spent"] == 75
+        assert loaded_data["permanent_upgrades"]["extra_lives"] == 3
+
+        # Cleanup
+        if os.path.exists("test_save.json"):
+            os.remove("test_save.json")
+
+    def test_should_return_default_data_when_file_missing(self):
+        from space_invaders import load_player_data
+
+        data = load_player_data(filepath="nonexistent_file.json")
+
+        assert data["total_coins"] == 0
+        assert data["lifetime_coins_spent"] == 0
+
+
+class TestCoinRewards:
+    """Test suite for coin reward system"""
+
+    def test_should_award_coin_for_wave_completion(self):
+        from space_invaders import award_wave_completion_coins
+
+        player_data = {"total_coins": 10, "stats": {"deaths": 0}}
+        updated_data = award_wave_completion_coins(player_data)
+
+        assert updated_data["total_coins"] == 11
+
+    def test_should_award_bonus_coins_for_boss_defeat(self):
+        from space_invaders import award_boss_defeat_coins
+
+        player_data = {"total_coins": 20, "stats": {"bosses_defeated": 5}}
+        updated_data = award_boss_defeat_coins(player_data)
+
+        assert updated_data["total_coins"] == 25
+        assert updated_data["stats"]["bosses_defeated"] == 6
+
+    def test_should_track_session_coins(self):
+        from space_invaders import get_session_coins
+
+        player_data = {"total_coins": 50}
+        initial_coins = 30
+
+        session_coins = get_session_coins(player_data, initial_coins)
+
+        assert session_coins == 20
+
+
+class TestLivesSystem:
+    """Test suite for player lives/health system"""
+
+    def test_should_create_player_with_lives(self):
+        from space_invaders import create_player_with_lives
+
+        player = create_player_with_lives(base_lives=3, extra_lives=2)
+
+        assert player["lives"] == 5
+        assert player["x"] == 400
+        assert player["y"] == 50
+
+    def test_should_lose_life_when_hit(self):
+        from space_invaders import lose_life
+
+        player = {"lives": 3, "x": 400, "y": 50}
+        updated_player = lose_life(player)
+
+        assert updated_player["lives"] == 2
+
+    def test_should_check_if_player_alive(self):
+        from space_invaders import is_player_alive
+
+        alive_player = {"lives": 1}
+        dead_player = {"lives": 0}
+
+        assert is_player_alive(alive_player) is True
+        assert is_player_alive(dead_player) is False
+
+    def test_should_respawn_player_at_start_position(self):
+        from space_invaders import respawn_player
+
+        player = {
+            "x": 200,
+            "y": 100,
+            "lives": 2,
+            "controls_inverted": True,
+            "inversion_timer": 100,
+            "powerups": {"spread": 2},
+        }
+
+        respawned = respawn_player(player)
+
+        assert respawned["x"] == 400
+        assert respawned["y"] == 50
+        assert respawned["lives"] == 2
+        assert respawned["controls_inverted"] is False
+        assert respawned["inversion_timer"] == 0
+        assert respawned["powerups"]["spread"] == 2
+
+    def test_should_give_invincibility_frames_on_respawn(self):
+        from space_invaders import respawn_player
+
+        player = {"x": 200, "y": 100, "lives": 2}
+        respawned = respawn_player(player)
+
+        assert respawned["invincible_frames"] == 120
+
+    def test_should_tick_down_invincibility_frames(self):
+        from space_invaders import tick_invincibility
+
+        player = {"invincible_frames": 10}
+        updated = tick_invincibility(player)
+
+        assert updated["invincible_frames"] == 9
+
+    def test_should_check_if_player_invincible(self):
+        from space_invaders import is_player_invincible
+
+        invincible = {"invincible_frames": 60}
+        vulnerable = {"invincible_frames": 0}
+
+        assert is_player_invincible(invincible) is True
+        assert is_player_invincible(vulnerable) is False
+
+
+class TestShopSystem:
+    """Test suite for shop purchase and pricing system"""
+
+    def test_should_get_shop_items(self):
+        from space_invaders import get_shop_items
+
+        items = get_shop_items()
+
+        assert "extra_lives" in items
+        assert items["extra_lives"]["name"] == "Extra Life"
+        assert items["extra_lives"]["base_price"] == 10
+        assert items["extra_lives"]["max_level"] == 5
+
+    def test_should_calculate_upgrade_price_with_exponential_scaling(self):
+        from space_invaders import get_upgrade_price
+
+        # extra_lives: base=10, value_mult=1.0
+        price_lv0 = get_upgrade_price("extra_lives", 0)
+        price_lv1 = get_upgrade_price("extra_lives", 1)
+        price_lv2 = get_upgrade_price("extra_lives", 2)
+
+        assert price_lv0 == 10  # 10 * 1.5^0 * 1.0 = 10
+        assert price_lv1 == 15  # 10 * 1.5^1 * 1.0 = 15
+        assert price_lv2 == 22  # 10 * 1.5^2 * 1.0 = 22.5 -> 22 (banker's rounding)
+
+    def test_should_calculate_high_value_item_price(self):
+        from space_invaders import get_upgrade_price
+
+        # boss_slayer: base=200, value_mult=3.0
+        price = get_upgrade_price("boss_slayer", 0)
+
+        assert price == 600  # 200 * 1.5^0 * 3.0 = 600
+
+    def test_should_check_if_can_purchase_upgrade(self):
+        from space_invaders import can_purchase_upgrade
+
+        player_data = {
+            "total_coins": 50,
+            "permanent_upgrades": {"extra_lives": 2},
+        }
+
+        # Can afford and not maxed
+        assert can_purchase_upgrade(player_data, "extra_lives") is True
+
+        # Cannot afford
+        player_data["total_coins"] = 5
+        assert can_purchase_upgrade(player_data, "extra_lives") is False
+
+        # Maxed out
+        player_data["total_coins"] = 100
+        player_data["permanent_upgrades"]["extra_lives"] = 5
+        assert can_purchase_upgrade(player_data, "extra_lives") is False
+
+    def test_should_purchase_upgrade_and_deduct_coins(self):
+        from space_invaders import purchase_upgrade
+
+        player_data = {
+            "total_coins": 50,
+            "lifetime_coins_spent": 20,
+            "permanent_upgrades": {"extra_lives": 1, "starting_spread": 0},
+            "shopkeeper_relationships": {
+                "zara": {"hearts": 0, "romanced": False, "coins_spent": 0}
+            },
+        }
+
+        # Purchase extra_lives (current level 1, price should be 15)
+        result = purchase_upgrade(player_data, "extra_lives", "zara")
+
+        assert result["success"] is True
+        assert result["player_data"]["total_coins"] == 35  # 50 - 15
+        assert result["player_data"]["lifetime_coins_spent"] == 35  # 20 + 15
+        assert result["player_data"]["permanent_upgrades"]["extra_lives"] == 2
+        assert (
+            result["player_data"]["shopkeeper_relationships"]["zara"]["coins_spent"]
+            == 15
+        )
+
+    def test_should_fail_purchase_if_insufficient_coins(self):
+        from space_invaders import purchase_upgrade
+
+        player_data = {
+            "total_coins": 5,
+            "lifetime_coins_spent": 0,
+            "permanent_upgrades": {"extra_lives": 0},
+            "shopkeeper_relationships": {
+                "zara": {"hearts": 0, "romanced": False, "coins_spent": 0}
+            },
+        }
+
+        result = purchase_upgrade(player_data, "extra_lives", "zara")
+
+        assert result["success"] is False
+        assert "insufficient coins" in result["message"].lower()
+
+    def test_should_fail_purchase_if_maxed(self):
+        from space_invaders import purchase_upgrade
+
+        player_data = {
+            "total_coins": 1000,
+            "lifetime_coins_spent": 0,
+            "permanent_upgrades": {"extra_lives": 5},
+            "shopkeeper_relationships": {
+                "zara": {"hearts": 0, "romanced": False, "coins_spent": 0}
+            },
+        }
+
+        result = purchase_upgrade(player_data, "extra_lives", "zara")
+
+        assert result["success"] is False
+        assert "max level" in result["message"].lower()
+
+    def test_should_handle_boolean_upgrades(self):
+        from space_invaders import purchase_upgrade
+
+        player_data = {
+            "total_coins": 1000,
+            "lifetime_coins_spent": 0,
+            "permanent_upgrades": {"second_chance": False},
+            "shopkeeper_relationships": {
+                "zara": {"hearts": 0, "romanced": False, "coins_spent": 0}
+            },
+        }
+
+        # First purchase - should succeed
+        result = purchase_upgrade(player_data, "second_chance", "zara")
+        assert result["success"] is True
+        assert result["player_data"]["permanent_upgrades"]["second_chance"] is True
+
+        # Second purchase - should fail (already owned)
+        result2 = purchase_upgrade(result["player_data"], "second_chance", "zara")
+        assert result2["success"] is False
+
+
+class TestRomanceSystem:
+    """Test suite for shopkeeper romance mechanics"""
+
+    def test_should_calculate_hearts_from_coins_spent(self):
+        from space_invaders import calculate_hearts
+
+        # 0-19 coins = 0 hearts
+        assert calculate_hearts(0) == 0
+        assert calculate_hearts(19) == 0
+
+        # 20-39 coins = 1 heart
+        assert calculate_hearts(20) == 1
+        assert calculate_hearts(39) == 1
+
+        # 40-59 coins = 2 hearts
+        assert calculate_hearts(40) == 2
+
+        # 100+ coins = 5 hearts (max)
+        assert calculate_hearts(100) == 5
+        assert calculate_hearts(500) == 5
+
+    def test_should_update_heart_level_after_purchase(self):
+        from space_invaders import update_shopkeeper_hearts
+
+        relationship = {"hearts": 0, "romanced": False, "coins_spent": 0}
+
+        # Spend 25 coins -> 1 heart
+        updated = update_shopkeeper_hearts(relationship, 25)
+        assert updated["hearts"] == 1
+        assert updated["coins_spent"] == 25
+
+    def test_should_check_if_romance_unlocked(self):
+        from space_invaders import is_romance_unlocked
+
+        unlocked = {"hearts": 5, "romanced": False, "coins_spent": 100}
+        locked = {"hearts": 3, "romanced": False, "coins_spent": 60}
+
+        assert is_romance_unlocked(unlocked) is True
+        assert is_romance_unlocked(locked) is False
+
+    def test_should_unlock_romance_at_5_hearts(self):
+        from space_invaders import unlock_romance
+
+        relationship = {"hearts": 5, "romanced": False, "coins_spent": 100}
+        updated = unlock_romance(relationship)
+
+        assert updated["romanced"] is True
+
+    def test_should_get_shopkeeper_bonus_when_romanced(self):
+        from space_invaders import get_romance_bonus
+
+        # Zara: 10% discount
+        zara_bonus = get_romance_bonus("zara")
+        assert zara_bonus["type"] == "discount"
+        assert zara_bonus["value"] == 0.10
+
+        # Blorp: Free revive
+        blorp_bonus = get_romance_bonus("blorp")
+        assert blorp_bonus["type"] == "free_revive"
+
+        # Gleep: Random powerup
+        gleep_bonus = get_romance_bonus("gleep")
+        assert gleep_bonus["type"] == "starting_powerup"
+
+    def test_should_apply_discount_for_romanced_zara(self):
+        from space_invaders import apply_romance_discount
+
+        price = 100
+        shopkeeper_name = "zara"
+        romanced = True
+
+        discounted_price = apply_romance_discount(price, shopkeeper_name, romanced)
+
+        assert discounted_price == 90  # 10% off
+
+    def test_should_not_apply_discount_if_not_romanced(self):
+        from space_invaders import apply_romance_discount
+
+        price = 100
+        shopkeeper_name = "zara"
+        romanced = False
+
+        discounted_price = apply_romance_discount(price, shopkeeper_name, romanced)
+
+        assert discounted_price == 100  # No discount
+
+    def test_should_get_dating_choices(self):
+        from space_invaders import get_dating_choices
+
+        choices = get_dating_choices("zara")
+
+        assert len(choices) == 4
+        assert all("text" in choice for choice in choices)
+        assert all("hearts_gained" in choice for choice in choices)

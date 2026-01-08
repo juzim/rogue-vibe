@@ -7,6 +7,7 @@ from sprites import (  # type: ignore
     create_boss_sprite,
     create_powerup_sprite,
     create_bullet_sprite,
+    create_shopkeeper_sprite,
 )
 
 from space_invaders import (
@@ -37,12 +38,43 @@ from space_invaders import (
     create_coin,
     collect_coin,
     should_alien_shoot,
+    create_inverted_bullet,
+    apply_control_inversion,
+    tick_inversion_timer,
+    # New shop/progression imports
+    load_player_data,
+    save_player_data,
+    create_player_with_lives,
+    lose_life,
+    is_player_alive,
+    respawn_player,
+    tick_invincibility,
+    is_player_invincible,
+    award_wave_completion_coins,
+    award_boss_defeat_coins,
+    get_session_coins,
+    get_shop_items,
+    get_upgrade_price,
+    can_purchase_upgrade,
+    purchase_upgrade,
+    select_random_shopkeeper,
+    get_shopkeeper_dialogue,
+    get_shopkeeper_info,
+    calculate_hearts,
+    update_shopkeeper_hearts,
+    get_romance_bonus,
+    apply_romance_discount,
 )
 
 # Game constants
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
 SCREEN_TITLE = "Space Invaders"
+
+# Game states
+PLAYING = "playing"
+SHOP = "shop"
+GAME_OVER = "game_over"
 
 
 class SpaceInvadersGame(arcade.Window):
@@ -53,15 +85,15 @@ class SpaceInvadersGame(arcade.Window):
         self.set_update_rate(1 / 60)
         self.background_color = arcade.color.BLACK
 
+        # Load persistent data
+        self.player_data = load_player_data()
+        self.initial_coins = self.player_data["total_coins"]
+
         # Game state
-        self.player = {"x": 400, "y": 50, "powerups": {}, "coins": 0}
-        self.bullets = []
-        self.aliens = create_alien_grid()
-        self.score = create_score()
-        self.waves = create_wave_counter()
-        self.boss = None
-        self.powerups = []
-        self.current_powerup_count = 0
+        self.game_state = PLAYING
+
+        # Initialize new run
+        self.start_new_run()
 
         # Alien movement state
         self.alien_direction = 1  # 1 for right, -1 for left
@@ -77,6 +109,14 @@ class SpaceInvadersGame(arcade.Window):
         self.shoot_speed = 15  # Frames between shots
         self.space_pressed = False
 
+        # Shop state
+        self.shop_selected_index = 0
+        self.shop_items_list = []
+        self.current_shopkeeper = None
+        self.shopkeeper_sprite = None
+        self.shopkeeper_sprite_list = None
+        self.shopkeeper_anim_frame = 0
+
         # Create sprite lists
         self.player_sprite_list = arcade.SpriteList()
         self.bullet_sprite_list = arcade.SpriteList()
@@ -88,13 +128,115 @@ class SpaceInvadersGame(arcade.Window):
         self.player_sprite = create_player_sprite(0)
         self.player_sprite_list.append(self.player_sprite)
 
+    def start_new_run(self):
+        """Initialize a new game run with permanent upgrades applied"""
+        # Get extra lives from upgrades
+        extra_lives = self.player_data["permanent_upgrades"].get("extra_lives", 0)
+
+        # Create player with lives
+        self.player = create_player_with_lives(base_lives=3, extra_lives=extra_lives)
+
+        # Apply starting powerups
+        starting_powerups = {}
+        if self.player_data["permanent_upgrades"].get("starting_spread", 0) > 0:
+            starting_powerups["spread"] = self.player_data["permanent_upgrades"][
+                "starting_spread"
+            ]
+        if self.player_data["permanent_upgrades"].get("starting_speed", 0) > 0:
+            starting_powerups["speed"] = self.player_data["permanent_upgrades"][
+                "starting_speed"
+            ]
+        if self.player_data["permanent_upgrades"].get("starting_count", 0) > 0:
+            starting_powerups["count"] = self.player_data["permanent_upgrades"][
+                "starting_count"
+            ]
+
+        self.player["powerups"] = starting_powerups
+        self.player["coins"] = 0  # Session coins
+
+        # Reset game state
+        self.bullets = []
+        self.aliens = create_alien_grid()
+        self.score = create_score()
+        self.waves = create_wave_counter()
+        self.boss = None
+        self.powerups = []
+        self.current_powerup_count = 0
+        self.game_state = PLAYING
+
+    def enter_shop(self):
+        """Transition to shop state"""
+        self.game_state = SHOP
+        self.shop_selected_index = 0
+
+        # Select random shopkeeper
+        self.current_shopkeeper = select_random_shopkeeper()
+
+        # Create shopkeeper sprite and sprite list
+        self.shopkeeper_sprite = create_shopkeeper_sprite(self.current_shopkeeper, 0)
+        self.shopkeeper_sprite_list = arcade.SpriteList()
+        self.shopkeeper_sprite_list.append(self.shopkeeper_sprite)
+
+        # Create shop items list (filter to affordable/available)
+        all_items = get_shop_items()
+        self.shop_items_list = []
+        for key, item in all_items.items():
+            self.shop_items_list.append({"key": key, **item})
+
+        # Sort by price
+        self.shop_items_list.sort(
+            key=lambda x: get_upgrade_price(
+                x["key"],
+                self.player_data["permanent_upgrades"].get(
+                    x["key"], 0 if x["type"] == "numeric" else False
+                ),
+            )
+        )
+
     def on_update(self, delta_time):
         """Update game state"""
-        # Handle continuous player movement
+        # Handle shop state separately
+        if self.game_state == SHOP:
+            # Animate shopkeeper (recreate sprite every 10 frames for bobbing)
+            self.shopkeeper_anim_frame += 1
+            if self.shopkeeper_sprite_list and self.shopkeeper_anim_frame % 10 == 0:
+                # Recreate sprite for animation
+                new_sprite = create_shopkeeper_sprite(
+                    self.current_shopkeeper, self.shopkeeper_anim_frame
+                )
+                new_sprite.center_x = SCREEN_WIDTH // 2
+                new_sprite.center_y = SCREEN_HEIGHT - 120
+
+                # Replace in sprite list
+                self.shopkeeper_sprite_list.clear()
+                self.shopkeeper_sprite = new_sprite
+                self.shopkeeper_sprite_list.append(self.shopkeeper_sprite)
+            return
+
+        # Only update gameplay in PLAYING state
+        if self.game_state != PLAYING:
+            return
+
+        # Tick down control inversion timer
+        self.player = tick_inversion_timer(self.player)
+
+        # Tick down invincibility frames
+        self.player = tick_invincibility(self.player)
+
+        # Handle continuous player movement (with inversion)
+        controls_inverted = self.player.get("controls_inverted", False)
         if self.left_pressed:
-            self.player = move_player_left(self.player)
+            self.player = (
+                move_player_right(self.player)
+                if controls_inverted
+                else move_player_left(self.player)
+            )
         if self.right_pressed:
-            self.player = move_player_right(self.player)
+            self.player = (
+                move_player_left(self.player)
+                if controls_inverted
+                else move_player_right(self.player)
+            )
 
         # Clamp player position to screen
         self.player["x"] = max(20, min(SCREEN_WIDTH - 20, self.player["x"]))
@@ -119,12 +261,56 @@ class SpaceInvadersGame(arcade.Window):
                     if distance > 0:
                         bullet["x"] = bullet["x"] + dx / distance * 2
                         bullet["y"] = bullet["y"] + dy / distance * 3
+                elif "vx" in bullet and "vy" in bullet:
+                    # Angled bullets (spread shots and bouncers)
+                    bullet["x"] = bullet["x"] + bullet["vx"]
+                    bullet["y"] = bullet["y"] + bullet["vy"]
+
+                    # Handle wall bouncing for bouncer bullets
+                    if bullet.get("bouncing", False):
+                        # Bounce off left and right walls
+                        if bullet["x"] <= 10 or bullet["x"] >= SCREEN_WIDTH - 10:
+                            bullet["vx"] = -bullet["vx"]  # Reverse X direction
+                        # Bounce off top
+                        if bullet["y"] >= SCREEN_HEIGHT - 10:
+                            bullet["vy"] = -bullet["vy"]  # Reverse Y direction
                 else:
+                    # Straight down
                     bullet["y"] -= 5
 
                 # Check if enemy bullet hits player
                 if check_collision(bullet, self.player):
-                    # Player takes damage - for now just ignore the bullet
+                    # Only damage if not invincible
+                    if not is_player_invincible(self.player):
+                        # Apply control inversion if it's an inverted bullet (NO DAMAGE!)
+                        if bullet.get("inverts_controls", False):
+                            self.player = apply_control_inversion(
+                                self.player, 300
+                            )  # 5 seconds at 60fps
+                            # Purple bullets don't damage, only invert!
+                        else:
+                            # Regular bullets damage and give invincibility
+                            self.player = lose_life(self.player)
+                            self.player["invincible_frames"] = 120  # 2 seconds at 60fps
+
+                        # Check if player died
+                        if not is_player_alive(self.player):
+                            # Transfer session coins to total
+                            self.player_data["total_coins"] += self.player.get(
+                                "coins", 0
+                            )
+                            self.player_data["stats"]["deaths"] = (
+                                self.player_data["stats"].get("deaths", 0) + 1
+                            )
+
+                            # Save and enter shop
+                            save_player_data(self.player_data)
+                            self.enter_shop()
+                        else:
+                            # Respawn with invincibility
+                            self.player = respawn_player(self.player)
+
+                    # Bullet hits player - remove it
                     continue
 
                 # Keep bullet if it's still in bounds (above bottom of screen)
@@ -217,6 +403,10 @@ class SpaceInvadersGame(arcade.Window):
 
         # Check if wave is complete
         if not self.aliens and not self.boss:
+            # Award coin for wave completion
+            self.player_data = award_wave_completion_coins(self.player_data)
+            self.player["coins"] = self.player.get("coins", 0) + 1  # Session coins
+
             self.waves = increment_wave(self.waves)
             if is_boss_wave(self.waves):
                 # Spawn boss with random traits
@@ -235,8 +425,8 @@ class SpaceInvadersGame(arcade.Window):
             traits = self.boss.get("traits", [])
 
             if isinstance(traits, list):
-                # Basic boss movement - slide back and forth
-                if action_counter % 60 == 0:
+                # Basic boss movement - slide back and forth (FASTER!)
+                if action_counter % 30 == 0:  # Move twice as often (was 60)
                     direction = self.boss.get("direction", 1)
                     boss_x = self.boss["x"]
                     if boss_x >= SCREEN_WIDTH - 60:
@@ -244,7 +434,7 @@ class SpaceInvadersGame(arcade.Window):
                     elif boss_x <= 60:
                         direction = 1
                     self.boss["direction"] = direction
-                    self.boss["x"] = boss_x + direction * 10
+                    self.boss["x"] = boss_x + direction * 20  # Move faster (was 10)
 
                 # Rush Attack trait
                 if "rush_attack" in traits and action_counter % 180 == 0:
@@ -258,8 +448,10 @@ class SpaceInvadersGame(arcade.Window):
 
                     self.boss["x"] = random.randint(100, SCREEN_WIDTH - 100)
 
-                # Rapid Fire trait
-                if "rapid_fire" in traits and action_counter % 20 == 0:
+                # Rapid Fire trait (MUCH FASTER!)
+                if (
+                    "rapid_fire" in traits and action_counter % 10 == 0
+                ):  # Was 20, now 10
                     # Boss shoots at player
                     boss_bullet = {
                         "x": self.boss["x"],
@@ -268,9 +460,11 @@ class SpaceInvadersGame(arcade.Window):
                     }
                     self.bullets.append(boss_bullet)
 
-                # Spread Shot trait
-                if "spread_shot" in traits and action_counter % 40 == 0:
-                    for offset in [-20, 0, 20]:
+                # Spread Shot trait (MORE BULLETS!)
+                if (
+                    "spread_shot" in traits and action_counter % 25 == 0
+                ):  # Was 40, now 25
+                    for offset in [-30, -15, 0, 15, 30]:  # 5 bullets instead of 3!
                         boss_bullet = {
                             "x": self.boss["x"] + offset,
                             "y": self.boss["y"] - 30,
@@ -278,8 +472,10 @@ class SpaceInvadersGame(arcade.Window):
                         }
                         self.bullets.append(boss_bullet)
 
-                # Homing Missiles trait
-                if "homing_missiles" in traits and action_counter % 120 == 0:
+                # Homing Missiles trait (MORE FREQUENT!)
+                if (
+                    "homing_missiles" in traits and action_counter % 60 == 0
+                ):  # Was 120, now 60
                     boss_bullet = {
                         "x": self.boss["x"],
                         "y": self.boss["y"] - 30,
@@ -302,8 +498,9 @@ class SpaceInvadersGame(arcade.Window):
                     if bullet in self.bullets:
                         self.bullets.remove(bullet)
 
-                    # Damage alien
+                    # Damage alien and add hit animation
                     alien["health"] = alien.get("health", 1) - 1
+                    alien["hit_flash"] = 10  # Flash for 10 frames
                     self.score = increase_score(self.score, 1)  # 1 point per hit
 
                     if alien["health"] <= 0:
@@ -363,6 +560,11 @@ class SpaceInvadersGame(arcade.Window):
 
             if not is_boss_alive(self.boss):
                 self.score = increase_score(self.score, 100)
+
+                # Award bonus coins for boss defeat
+                self.player_data = award_boss_defeat_coins(self.player_data)
+                self.player["coins"] = self.player.get("coins", 0) + 5  # Session coins
+
                 self.boss = None
 
         # Move powerups
@@ -406,12 +608,60 @@ class SpaceInvadersGame(arcade.Window):
             # Aliens shoot bullets based on their type
             for alien in self.aliens:
                 if should_alien_shoot(alien, self.waves):
-                    alien_bullet = {
-                        "x": alien["x"],
-                        "y": alien["y"] - 15,
-                        "enemy": True,
-                    }
-                    self.bullets.append(alien_bullet)
+                    alien_type = alien.get("type", "basic")
+
+                    if alien_type == "shooter":
+                        # Purple (shooter) aliens shoot 3-way spread of inverted bullets
+                        for angle_offset in [-15, 0, 15]:  # degrees
+                            import math
+
+                            alien_bullet = create_inverted_bullet(
+                                alien["x"], alien["y"] - 15
+                            )
+                            # Add velocity for angled shots
+                            angle_rad = math.radians(angle_offset)
+                            alien_bullet["vx"] = math.sin(angle_rad) * 3
+                            alien_bullet["vy"] = -5  # Downward velocity
+                            self.bullets.append(alien_bullet)
+
+                    elif alien_type == "tank":
+                        # Orange (tank) aliens shoot 2-bullet burst
+                        for x_offset in [-5, 5]:
+                            alien_bullet = {
+                                "x": alien["x"] + x_offset,
+                                "y": alien["y"] - 15,
+                                "enemy": True,
+                            }
+                            self.bullets.append(alien_bullet)
+
+                    elif alien_type == "bouncer":
+                        # Blue (bouncer) aliens shoot angled bouncing bullets
+                        import math
+                        import random
+
+                        # Random angle between -45 and 45 degrees
+                        angle = random.uniform(-45, 45)
+                        angle_rad = math.radians(angle)
+                        speed = 6
+
+                        alien_bullet = {
+                            "x": alien["x"],
+                            "y": alien["y"] - 15,
+                            "enemy": True,
+                            "vx": math.sin(angle_rad) * speed,
+                            "vy": -math.cos(angle_rad) * speed,
+                            "bouncing": True,
+                        }
+                        self.bullets.append(alien_bullet)
+
+                    else:
+                        # Basic aliens shoot single bullet
+                        alien_bullet = {
+                            "x": alien["x"],
+                            "y": alien["y"] - 15,
+                            "enemy": True,
+                        }
+                        self.bullets.append(alien_bullet)
 
         # Update sprites
         self.bullet_sprite_list.clear()
@@ -419,6 +669,7 @@ class SpaceInvadersGame(arcade.Window):
             bullet_sprite = create_bullet_sprite(
                 is_enemy=bullet.get("enemy", False),
                 is_homing=bullet.get("homing", False),
+                is_inverted=bullet.get("inverts_controls", False),
             )
             bullet_sprite.center_x = bullet["x"]
             bullet_sprite.center_y = bullet["y"]
@@ -430,6 +681,14 @@ class SpaceInvadersGame(arcade.Window):
             alien_sprite = create_alien_sprite(alien_type)
             alien_sprite.center_x = alien["x"]
             alien_sprite.center_y = alien["y"]
+
+            # Flash red when hit
+            if alien.get("hit_flash", 0) > 0:
+                alien_sprite.color = (255, 100, 100)  # Red tint
+                alien["hit_flash"] -= 1
+            else:
+                alien_sprite.color = (255, 255, 255)  # Normal
+
             self.alien_sprite_list.append(alien_sprite)
 
         self.boss_sprite_list.clear()
@@ -447,13 +706,153 @@ class SpaceInvadersGame(arcade.Window):
             powerup_sprite.center_y = powerup["y"]
             self.powerup_sprite_list.append(powerup_sprite)
 
+    def draw_shop(self):
+        """Render the shop UI"""
+        # Update shopkeeper sprite position (animation handled in update)
+        if self.shopkeeper_sprite and self.shopkeeper_sprite_list:
+            self.shopkeeper_sprite.center_x = SCREEN_WIDTH // 2
+            self.shopkeeper_sprite.center_y = SCREEN_HEIGHT - 120
+            self.shopkeeper_sprite_list.draw()
+
+        # Draw shop title
+        arcade.draw_text(
+            "🛍️ COSMIC UPGRADE EMPORIUM 🛍️",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 30,
+            arcade.color.GOLD,
+            20,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Draw coin info
+        total_coins = self.player_data["total_coins"]
+        session_coins = self.player.get("coins", 0)
+        arcade.draw_text(
+            f"Total: {total_coins}💰 | Session: +{session_coins}💰",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 55,
+            arcade.color.WHITE,
+            16,
+            anchor_x="center",
+        )
+
+        # Draw shopkeeper info and hearts
+        info = get_shopkeeper_info(self.current_shopkeeper)
+        relationship = self.player_data["shopkeeper_relationships"].get(
+            self.current_shopkeeper, {"hearts": 0, "romanced": False, "coins_spent": 0}
+        )
+        hearts = relationship.get("hearts", 0)
+        heart_str = "❤️" * hearts + "🖤" * (5 - hearts)
+
+        arcade.draw_text(
+            f"{info['full_name']} {heart_str}",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 200,
+            arcade.color.CYAN,
+            14,
+            anchor_x="center",
+        )
+
+        # Draw dialogue
+        dialogue = get_shopkeeper_dialogue(self.current_shopkeeper, hearts)
+        arcade.draw_text(
+            f'"{dialogue}"',
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 225,
+            arcade.color.WHITE,
+            12,
+            anchor_x="center",
+            width=700,
+            align="center",
+        )
+
+        # Draw shop items (max 8 visible)
+        y_start = 320
+        visible_items = self.shop_items_list[:8]
+
+        for i, item in enumerate(visible_items):
+            y = y_start - i * 35
+
+            # Get current level and price
+            current_level = self.player_data["permanent_upgrades"].get(
+                item["key"], 0 if item["type"] == "numeric" else False
+            )
+            price = get_upgrade_price(item["key"], current_level)
+            can_afford = can_purchase_upgrade(self.player_data, item["key"])
+
+            # Highlight selected item
+            if i == self.shop_selected_index:
+                prefix = "→ "
+            else:
+                prefix = "  "
+
+            # Format level display
+            if item["type"] == "boolean":
+                level_str = "Owned" if current_level else f"[{price}💰]"
+            else:
+                level_str = f"Lv {current_level}/{item['max_level']} [{price}💰]"
+
+            # Color based on affordability
+            if not can_afford:
+                color = arcade.color.DARK_GRAY
+            elif i == self.shop_selected_index:
+                color = arcade.color.YELLOW
+            else:
+                color = arcade.color.WHITE
+
+            arcade.draw_text(
+                f"{prefix}{item['name']:20} {level_str}",
+                50,
+                y,
+                color,
+                14,
+            )
+
+        # Draw controls
+        arcade.draw_text(
+            "[↑↓] Navigate  [ENTER] Purchase  [R] Start Run  [ESC] Quit",
+            SCREEN_WIDTH // 2,
+            30,
+            arcade.color.LIGHT_GRAY,
+            12,
+            anchor_x="center",
+        )
+
+        # Draw lives indicator
+        lives = self.player_data["permanent_upgrades"].get("extra_lives", 0) + 3
+        arcade.draw_text(
+            f"Starting Lives: {'❤️' * lives}",
+            SCREEN_WIDTH // 2,
+            10,
+            arcade.color.RED,
+            14,
+            anchor_x="center",
+        )
+
     def on_draw(self):
         """Render the screen"""
         self.clear()
 
+        # Render based on game state
+        if self.game_state == SHOP:
+            self.draw_shop()
+            return
+
+        # PLAYING state rendering
         # Update player sprite position from game state
         self.player_sprite.center_x = self.player["x"]
         self.player_sprite.center_y = self.player["y"]
+
+        # Flash player white when invincible (hit animation)
+        if is_player_invincible(self.player):
+            # Flash effect: show/hide sprite every 5 frames
+            if (self.player.get("invincible_frames", 0) // 5) % 2 == 0:
+                self.player_sprite.alpha = 128  # Semi-transparent
+            else:
+                self.player_sprite.alpha = 255  # Fully visible
+        else:
+            self.player_sprite.alpha = 255
 
         # Draw everything
         self.player_sprite_list.draw()
@@ -462,15 +861,31 @@ class SpaceInvadersGame(arcade.Window):
         self.boss_sprite_list.draw()
         self.powerup_sprite_list.draw()
 
-        # Draw score, wave, and coins
-        coins = self.player.get("coins", 0)
+        # Draw score, wave, coins, and lives
+        session_coins = self.player.get("coins", 0)
+        total_coins = self.player_data["total_coins"]
+        lives = self.player.get("lives", 3)
+        lives_str = "❤️" * lives
         arcade.draw_text(
-            f"Score: {self.score}  Wave: {self.waves}  Coins: {coins}",
+            f"Score: {self.score}  Wave: {self.waves}  Coins: {total_coins} (+{session_coins})  {lives_str}",
             10,
             SCREEN_HEIGHT - 30,
             arcade.color.WHITE,
             20,
         )
+
+        # Draw control inversion warning
+        if self.player.get("controls_inverted", False):
+            timer = self.player.get("inversion_timer", 0)
+            seconds_left = timer / 60  # Convert frames to seconds
+            arcade.draw_text(
+                f"⚠ CONTROLS INVERTED! ({seconds_left:.1f}s) ⚠",
+                SCREEN_WIDTH // 2 - 180,
+                SCREEN_HEIGHT // 2,
+                arcade.color.MAGENTA,
+                24,
+                bold=True,
+            )
 
         # Draw active powerup levels
         powerups = self.player.get("powerups", {})
@@ -545,6 +960,46 @@ class SpaceInvadersGame(arcade.Window):
 
     def on_key_press(self, symbol, modifiers):
         """Handle key presses"""
+        # Shop controls
+        if self.game_state == SHOP:
+            if symbol == arcade.key.UP:
+                self.shop_selected_index = max(0, self.shop_selected_index - 1)
+            elif symbol == arcade.key.DOWN:
+                self.shop_selected_index = min(
+                    len(self.shop_items_list) - 1, self.shop_selected_index + 1
+                )
+            elif symbol == arcade.key.ENTER:
+                # Purchase selected item
+                if self.shop_selected_index < len(self.shop_items_list):
+                    item = self.shop_items_list[self.shop_selected_index]
+                    result = purchase_upgrade(
+                        self.player_data, item["key"], self.current_shopkeeper
+                    )
+
+                    if result["success"]:
+                        self.player_data = result["player_data"]
+
+                        # Update relationship hearts
+                        relationship = self.player_data["shopkeeper_relationships"][
+                            self.current_shopkeeper
+                        ]
+                        coins_spent = relationship.get("coins_spent", 0)
+                        new_hearts = calculate_hearts(coins_spent)
+                        self.player_data["shopkeeper_relationships"][
+                            self.current_shopkeeper
+                        ]["hearts"] = new_hearts
+
+                        # Save immediately
+                        save_player_data(self.player_data)
+            elif symbol == arcade.key.R:
+                # Start new run
+                save_player_data(self.player_data)
+                self.start_new_run()
+            elif symbol == arcade.key.ESCAPE:
+                self.close()
+            return
+
+        # Playing controls
         if symbol == arcade.key.LEFT:
             self.left_pressed = True
         elif symbol == arcade.key.RIGHT:
