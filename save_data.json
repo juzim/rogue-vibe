@@ -1,14 +1,14 @@
 {
-  "total_coins": 62,
-  "lifetime_coins_spent": 1235,
+  "total_coins": 99999192,
+  "lifetime_coins_spent": 2153,
   "permanent_upgrades": {
-    "extra_lives": 1,
+    "extra_lives": 5,
     "starting_spread": 3,
     "starting_speed": 3,
     "starting_count": 3,
-    "coin_magnet": 2,
-    "shield_generator": 0,
-    "second_chance": false,
+    "coin_magnet": 3,
+    "shield_generator": 3,
+    "second_chance": true,
     "bullet_time": true,
     "piercing_rounds": 3,
     "boss_slayer": false,
@@ -31,13 +31,13 @@
     },
     "blorp": {
       "hearts": 5,
-      "romanced": false,
-      "coins_spent": 1005
+      "romanced": true,
+      "coins_spent": 1076
     },
     "gleep": {
-      "hearts": 4,
+      "hearts": 5,
       "romanced": false,
-      "coins_spent": 96
+      "coins_spent": 943
     },
     "xylara": {
       "hearts": 3,
@@ -52,9 +52,9 @@
   },
   "stats": {
     "total_runs": 0,
-    "highest_wave": 0,
+    "highest_wave": 7,
     "total_kills": 0,
-    "bosses_defeated": 33,
+    "bosses_defeated": 41,
     "deaths": 15
   }
 }

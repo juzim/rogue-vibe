@@ -64,6 +64,9 @@ from space_invaders import (
     update_shopkeeper_hearts,
     get_romance_bonus,
     apply_romance_discount,
+    is_romance_unlocked,
+    unlock_romance,
+    get_dating_choices,
     # Sector system
     get_sector_from_wave,
     get_sector_mode,
@@ -91,7 +94,9 @@ PLAYING = "playing"
 SIDESCROLL = "sidescroll"
 JRPG = "jrpg"
 SHOP = "shop"
+DATING = "dating"
 GAME_OVER = "game_over"
+VICTORY = "victory"
 
 
 class SpaceInvadersGame(arcade.Window):
@@ -143,6 +148,10 @@ class SpaceInvadersGame(arcade.Window):
         self.shopkeeper_sprite = None
         self.shopkeeper_sprite_list = None
         self.shopkeeper_anim_frame = 0
+
+        # Dating state
+        self.dating_selected_index = 0
+        self.dating_choices = []
 
         # Sidescroll state
         self.sidescroll_scroll_x = 0
@@ -233,6 +242,12 @@ class SpaceInvadersGame(arcade.Window):
             )
         )
 
+    def enter_dating(self):
+        """Enter dating mode with current shopkeeper"""
+        self.game_state = DATING
+        self.dating_selected_index = 0
+        self.dating_choices = get_dating_choices(self.current_shopkeeper)
+
     def enter_game_over(self):
         """Transition to game over state"""
         import random
@@ -258,6 +273,15 @@ class SpaceInvadersGame(arcade.Window):
 
         self.game_over_message = random.choice(messages)
         self.game_state = GAME_OVER
+
+    def enter_victory(self):
+        """Transition to victory state"""
+        # Save final stats
+        self.player_data["stats"]["highest_wave"] = max(
+            self.player_data["stats"].get("highest_wave", 0), self.waves
+        )
+        save_player_data(self.player_data)
+        self.game_state = VICTORY
 
     def enter_sidescroll(self):
         """Enter side-scrolling mode"""
@@ -394,11 +418,6 @@ class SpaceInvadersGame(arcade.Window):
                     self.player = respawn_player(self.player)
                     self.game_state = PLAYING
                     self.jrpg_battle = None
-            return
-
-        # Handle sidescroll state
-        if self.game_state == SIDESCROLL:
-            self.update_sidescroll()
             return
 
         # Handle sidescroll state
@@ -617,6 +636,7 @@ class SpaceInvadersGame(arcade.Window):
             # Award coin for wave completion
             self.player_data = award_wave_completion_coins(self.player_data)
             self.player["coins"] = self.player.get("coins", 0) + 1  # Session coins
+            save_player_data(self.player_data)  # Save immediately after earning coins
 
             self.waves = increment_wave(self.waves)
 
@@ -624,8 +644,8 @@ class SpaceInvadersGame(arcade.Window):
             content = get_next_wave_content(self.waves)
 
             if content["type"] == "complete":
-                # TODO: Victory screen after wave 6
-                pass
+                # Game complete - show victory screen
+                self.enter_victory()
             elif content["type"] == "boss":
                 # Spawn boss with random traits
                 self.boss = create_boss()
@@ -719,8 +739,7 @@ class SpaceInvadersGame(arcade.Window):
             alien_destroyed = False
             for bullet in self.bullets[:]:
                 if not bullet.get("enemy", False) and check_collision(bullet, alien):
-                    if bullet in self.bullets:
-                        self.bullets.remove(bullet)
+                    self.bullets.remove(bullet)
 
                     # Damage alien and add hit animation
                     alien["health"] = alien.get("health", 1) - 1
@@ -777,8 +796,7 @@ class SpaceInvadersGame(arcade.Window):
                 if not bullet.get("enemy", False) and check_collision(
                     bullet, self.boss
                 ):
-                    if bullet in self.bullets:
-                        self.bullets.remove(bullet)
+                    self.bullets.remove(bullet)
                     self.boss = damage_boss(self.boss, 1)
                     self.score = increase_score(self.score, 5)
 
@@ -805,6 +823,15 @@ class SpaceInvadersGame(arcade.Window):
                 if check_collision(self.player, moved_powerup):
                     if moved_powerup["type"] == "coin":
                         self.player = collect_coin(self.player)
+
+                        # Apply Boltz's 2x coin bonus
+                        boltz_relationship = self.player_data[
+                            "shopkeeper_relationships"
+                        ].get("boltz", {"hearts": 0, "romanced": False})
+                        if boltz_relationship.get("romanced", False):
+                            self.player = collect_coin(
+                                self.player
+                            )  # Collect again for 2x!
                     else:
                         self.player = apply_powerup(self.player, moved_powerup)
                 else:
@@ -972,16 +999,37 @@ class SpaceInvadersGame(arcade.Window):
             self.current_shopkeeper, {"hearts": 0, "romanced": False, "coins_spent": 0}
         )
         hearts = relationship.get("hearts", 0)
+        romanced = relationship.get("romanced", False)
         heart_str = "❤️" * hearts + "🖤" * (5 - hearts)
 
+        # Add romance indicator
+        if romanced:
+            name_text = f"💕 {info['full_name']} 💕 {heart_str}"
+            name_color = arcade.color.PINK
+        else:
+            name_text = f"{info['full_name']} {heart_str}"
+            name_color = arcade.color.CYAN
+
         arcade.draw_text(
-            f"{info['full_name']} {heart_str}",
+            name_text,
             SCREEN_WIDTH // 2,
             SCREEN_HEIGHT - 200,
-            arcade.color.CYAN,
+            name_color,
             14,
             anchor_x="center",
         )
+
+        # Show active romance bonus
+        if romanced:
+            bonus = get_romance_bonus(self.current_shopkeeper)
+            arcade.draw_text(
+                f"💖 Bonus: {bonus['description']}",
+                SCREEN_WIDTH // 2,
+                SCREEN_HEIGHT - 175,
+                arcade.color.GOLD,
+                12,
+                anchor_x="center",
+            )
 
         # Draw dialogue
         dialogue = get_shopkeeper_dialogue(self.current_shopkeeper, hearts)
@@ -1008,6 +1056,14 @@ class SpaceInvadersGame(arcade.Window):
                 item["key"], 0 if item["type"] == "numeric" else False
             )
             price = get_upgrade_price(item["key"], current_level)
+
+            # Apply Zara's romance discount
+            relationship = self.player_data["shopkeeper_relationships"].get(
+                self.current_shopkeeper, {"hearts": 0, "romanced": False}
+            )
+            romanced = relationship.get("romanced", False)
+            price = apply_romance_discount(price, self.current_shopkeeper, romanced)
+
             can_afford = can_purchase_upgrade(self.player_data, item["key"])
 
             # Highlight selected item
@@ -1039,8 +1095,20 @@ class SpaceInvadersGame(arcade.Window):
             )
 
         # Draw controls
+        relationship = self.player_data["shopkeeper_relationships"].get(
+            self.current_shopkeeper, {"hearts": 0, "romanced": False, "coins_spent": 0}
+        )
+
+        if is_romance_unlocked(relationship):
+            if relationship.get("romanced", False):
+                controls_text = "[↑↓] Navigate  [ENTER] Purchase  [D] Date 💕  [R] Continue  [ESC] Quit"
+            else:
+                controls_text = "[↑↓] Navigate  [ENTER] Purchase  [D] Romance! 💖  [R] Continue  [ESC] Quit"
+        else:
+            controls_text = "[↑↓] Navigate  [ENTER] Purchase  [R] Continue  [ESC] Quit"
+
         arcade.draw_text(
-            "[↑↓] Navigate  [ENTER] Purchase  [R] Continue  [ESC] Quit",
+            controls_text,
             SCREEN_WIDTH // 2,
             30,
             arcade.color.LIGHT_GRAY,
@@ -1056,6 +1124,118 @@ class SpaceInvadersGame(arcade.Window):
             10,
             arcade.color.RED,
             14,
+            anchor_x="center",
+        )
+
+    def draw_dating(self):
+        """Render the dating screen"""
+        # Draw shopkeeper sprite
+        if self.shopkeeper_sprite and self.shopkeeper_sprite_list:
+            self.shopkeeper_sprite.center_x = SCREEN_WIDTH // 2
+            self.shopkeeper_sprite.center_y = SCREEN_HEIGHT - 120
+            self.shopkeeper_sprite_list.draw()
+
+        # Title
+        info = get_shopkeeper_info(self.current_shopkeeper)
+        relationship = self.player_data["shopkeeper_relationships"].get(
+            self.current_shopkeeper, {"hearts": 0, "romanced": False, "coins_spent": 0}
+        )
+        hearts = relationship.get("hearts", 0)
+        romanced = relationship.get("romanced", False)
+
+        if romanced:
+            title = f"💕 Date with {info['full_name']} 💕"
+            title_color = arcade.color.PINK
+        else:
+            title = f"💖 Romance {info['full_name']}? 💖"
+            title_color = arcade.color.RED
+
+        arcade.draw_text(
+            title,
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 30,
+            title_color,
+            22,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Heart display
+        heart_str = "❤️" * hearts + "🖤" * (5 - hearts)
+        arcade.draw_text(
+            heart_str,
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 200,
+            arcade.color.RED,
+            20,
+            anchor_x="center",
+        )
+
+        # Dating prompt
+        if not romanced:
+            arcade.draw_text(
+                "You've earned 5 hearts! Take them on a date to unlock romance!",
+                SCREEN_WIDTH // 2,
+                SCREEN_HEIGHT - 240,
+                arcade.color.YELLOW,
+                14,
+                anchor_x="center",
+                width=700,
+                align="center",
+            )
+        else:
+            bonus = get_romance_bonus(self.current_shopkeeper)
+            arcade.draw_text(
+                f"Romance Bonus Active: {bonus['description']}",
+                SCREEN_WIDTH // 2,
+                SCREEN_HEIGHT - 240,
+                arcade.color.GREEN,
+                14,
+                anchor_x="center",
+                width=700,
+                align="center",
+            )
+
+        # Dating choices
+        y_start = 360
+        arcade.draw_text(
+            "Choose a date location:",
+            SCREEN_WIDTH // 2,
+            y_start + 40,
+            arcade.color.WHITE,
+            18,
+            anchor_x="center",
+            bold=True,
+        )
+
+        for i, choice in enumerate(self.dating_choices):
+            y = y_start - i * 50
+
+            # Highlight selected
+            if i == self.dating_selected_index:
+                prefix = "→ "
+                color = arcade.color.YELLOW
+            else:
+                prefix = "  "
+                color = arcade.color.WHITE
+
+            hearts_text = "❤️" * choice["hearts_gained"]
+            arcade.draw_text(
+                f"{prefix}{choice['text']} {hearts_text}",
+                SCREEN_WIDTH // 2 - 200,
+                y,
+                color,
+                16,
+                bold=(i == self.dating_selected_index),
+            )
+
+        # Controls
+        arcade.draw_text(
+            "[↑↓] Navigate  [ENTER] Choose  [ESC] Back to Shop",
+            SCREEN_WIDTH // 2,
+            30,
+            arcade.color.LIGHT_GRAY,
+            12,
             anchor_x="center",
         )
 
@@ -1209,6 +1389,101 @@ class SpaceInvadersGame(arcade.Window):
             "Press ESC to Quit",
             SCREEN_WIDTH // 2,
             60,
+            arcade.color.LIGHT_GRAY,
+            14,
+            anchor_x="center",
+        )
+
+    def draw_victory(self):
+        """Render the victory screen"""
+        # Victory title with sparkles
+        arcade.draw_text(
+            "🎉 VICTORY! 🎉",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 120,
+            arcade.color.GOLD,
+            70,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Congratulations message
+        arcade.draw_text(
+            "You've conquered all 3 sectors!",
+            SCREEN_WIDTH // 2,
+            SCREEN_HEIGHT - 200,
+            arcade.color.CYAN,
+            24,
+            anchor_x="center",
+        )
+
+        # Stats display
+        stats_y = 350
+        arcade.draw_text(
+            f"Final Score: {self.score}",
+            SCREEN_WIDTH // 2,
+            stats_y,
+            arcade.color.YELLOW,
+            22,
+            anchor_x="center",
+            bold=True,
+        )
+
+        arcade.draw_text(
+            f"Waves Completed: {self.waves}",
+            SCREEN_WIDTH // 2,
+            stats_y - 50,
+            arcade.color.WHITE,
+            20,
+            anchor_x="center",
+        )
+
+        session_coins = self.player.get("coins", 0)
+        total_coins = self.player_data["total_coins"]
+        arcade.draw_text(
+            f"Total Coins: {total_coins} 💰 (Session: +{session_coins})",
+            SCREEN_WIDTH // 2,
+            stats_y - 100,
+            arcade.color.GOLD,
+            20,
+            anchor_x="center",
+        )
+
+        bosses_defeated = self.player_data["stats"].get("bosses_defeated", 0)
+        arcade.draw_text(
+            f"Bosses Defeated: {bosses_defeated} 👾",
+            SCREEN_WIDTH // 2,
+            stats_y - 150,
+            arcade.color.PURPLE,
+            20,
+            anchor_x="center",
+        )
+
+        # Celebration message
+        arcade.draw_text(
+            "You are a true Space Defender!",
+            SCREEN_WIDTH // 2,
+            120,
+            arcade.color.GREEN,
+            18,
+            anchor_x="center",
+            italic=True,
+        )
+
+        # Continue options
+        arcade.draw_text(
+            "Press ENTER to visit the Shop",
+            SCREEN_WIDTH // 2,
+            80,
+            arcade.color.LIGHT_BLUE,
+            16,
+            anchor_x="center",
+        )
+
+        arcade.draw_text(
+            "Press ESC to Quit",
+            SCREEN_WIDTH // 2,
+            50,
             arcade.color.LIGHT_GRAY,
             14,
             anchor_x="center",
@@ -1410,8 +1685,16 @@ class SpaceInvadersGame(arcade.Window):
             self.draw_shop()
             return
 
+        if self.game_state == DATING:
+            self.draw_dating()
+            return
+
         if self.game_state == GAME_OVER:
             self.draw_game_over()
+            return
+
+        if self.game_state == VICTORY:
+            self.draw_victory()
             return
 
         if self.game_state == SIDESCROLL:
@@ -1560,6 +1843,15 @@ class SpaceInvadersGame(arcade.Window):
                 self.close()
             return
 
+        # Victory screen controls
+        if self.game_state == VICTORY:
+            if symbol == arcade.key.ENTER:
+                # Go to shop to spend earned coins
+                self.enter_shop()
+            elif symbol == arcade.key.ESCAPE:
+                self.close()
+            return
+
         # JRPG controls
         if self.game_state == JRPG and self.jrpg_battle:
             if self.jrpg_in_target_select:
@@ -1647,12 +1939,49 @@ class SpaceInvadersGame(arcade.Window):
 
                         # Save immediately
                         save_player_data(self.player_data)
+            elif symbol == arcade.key.D:
+                # Dating menu - check if romance unlocked for current shopkeeper
+                relationship = self.player_data["shopkeeper_relationships"].get(
+                    self.current_shopkeeper,
+                    {"hearts": 0, "romanced": False, "coins_spent": 0},
+                )
+                if is_romance_unlocked(relationship):
+                    self.enter_dating()
             elif symbol == arcade.key.R:
                 # Continue playing (don't reset waves!)
                 save_player_data(self.player_data)
                 self.game_state = PLAYING
             elif symbol == arcade.key.ESCAPE:
                 self.close()
+            return
+
+        # Dating controls
+        if self.game_state == DATING:
+            if symbol == arcade.key.UP:
+                self.dating_selected_index = max(0, self.dating_selected_index - 1)
+            elif symbol == arcade.key.DOWN:
+                self.dating_selected_index = min(
+                    len(self.dating_choices) - 1, self.dating_selected_index + 1
+                )
+            elif symbol == arcade.key.ENTER:
+                # Go on the date!
+                choice = self.dating_choices[self.dating_selected_index]
+                relationship = self.player_data["shopkeeper_relationships"][
+                    self.current_shopkeeper
+                ]
+
+                # First date unlocks romance
+                if not relationship.get("romanced", False):
+                    self.player_data["shopkeeper_relationships"][
+                        self.current_shopkeeper
+                    ] = unlock_romance(relationship)
+                    save_player_data(self.player_data)
+
+                # Return to shop
+                self.game_state = SHOP
+            elif symbol == arcade.key.ESCAPE:
+                # Back to shop
+                self.game_state = SHOP
             return
 
         # Playing and sidescroll controls
