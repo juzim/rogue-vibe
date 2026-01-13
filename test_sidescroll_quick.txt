@@ -1,0 +1,27 @@
+SIDESCROLL QUICK TEST GUIDE
+============================
+
+1. Run game: source .venv/bin/activate && python game.py
+
+2. Press ENTER to start
+
+3. Press [S] to jump to sidescroll (wave 4)
+   - Should see enemies
+   - Should see asteroids spawning
+   - Enemies shoot back
+   - Powerups drop when you kill enemies
+   
+4. Press [S] again to jump to wave 6 (sidescroll boss)
+   - Should see "ASTEROID GUARDIAN" boss
+   - Boss has health bar with 3 phases
+   - Boss waves up and down
+   - Boss shoots aimed bullets
+   - Defeating boss goes to shop
+
+5. All features working!
+
+Cheat codes:
+[S] - Sidescroll
+[G] - God mode
+[B] - Spawn boss
+[C] - +100 coins

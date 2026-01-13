@@ -5,8 +5,8 @@ BULLET_SPEED = 10
 ALIEN_SPEED = 5
 ALIEN_DROP = 20
 COLLISION_DISTANCE = 30
-POWERUP_DROP_CHANCE = 0.05
-POWERUP_SPEED = 2
+COIN_DROP_CHANCE = 1.0  # 100% drop rate - enemies always drop coins
+COIN_SPEED = 2
 BOSS_HEALTH = 30  # Reduced for better gameplay balance
 
 
@@ -156,37 +156,15 @@ def assign_boss_traits(boss):
     return {**boss, "traits": traits}
 
 
-# Powerup functionality
-def create_powerup(x, y, powerup_type):
-    return {"x": x, "y": y, "type": powerup_type}
+# Coin drop functionality (replaces powerups)
+def should_drop_coin():
+    """Coins always drop from enemies (100% rate)"""
+    return random.random() < COIN_DROP_CHANCE
 
 
-def move_powerup(powerup):
-    return {**powerup, "y": powerup["y"] - POWERUP_SPEED}
-
-
-def should_drop_powerup():
-    return random.random() < POWERUP_DROP_CHANCE
-
-
-def apply_powerup(player, powerup):
-    powerups = player.get("powerups", {})
-    powerup_type = powerup["type"]
-    current_level = powerups.get(powerup_type, 0)
-    # Cap at level 3
-    new_level = min(current_level + 1, 3)
-    new_powerups = {**powerups, powerup_type: new_level}
-    return {**player, "powerups": new_powerups}
-
-
-def are_all_powerups_maxed(player):
-    """Check if all 3 powerup types are at level 3"""
-    powerups = player.get("powerups", {})
-    return (
-        powerups.get("count", 0) >= 3
-        and powerups.get("spread", 0) >= 3
-        and powerups.get("speed", 0) >= 3
-    )
+def move_coin(coin):
+    """Move coin down the screen"""
+    return {**coin, "y": coin["y"] - COIN_SPEED}
 
 
 def create_coin(x, y):
@@ -209,17 +187,102 @@ def increment_wave(waves):
     return waves + 1
 
 
-def is_boss_wave(wave_number):
-    """Check if wave is a boss wave (only waves 2, 4, 6 in 3-sector system)"""
-    return wave_number in [2, 4, 6]
-
-
 def should_alien_shoot(alien, wave):
     """Aliens shoot based on their type and wave"""
     import random
 
     chance = get_alien_shoot_chance(alien, wave)
     return random.random() < chance
+
+
+# Combo system
+def create_combo_state():
+    """Create initial combo state"""
+    return {"streak": 0, "timer": 0, "multiplier": 1.0}
+
+
+def increment_combo_streak(combo, frames=120):
+    """Increment streak and reset timer"""
+    new_streak = combo["streak"] + 1
+    new_multiplier = calculate_combo_multiplier(new_streak)
+    return {"streak": new_streak, "timer": frames, "multiplier": new_multiplier}
+
+
+def calculate_combo_multiplier(streak):
+    """Calculate score multiplier based on streak"""
+    thresholds = [(50, 5.0), (20, 3.0), (10, 2.0), (5, 1.5), (3, 1.25)]
+    for threshold, multiplier in thresholds:
+        if streak >= threshold:
+            return multiplier
+    return 1.0
+
+
+def apply_combo_to_score(base_points, combo):
+    """Apply combo multiplier to base points"""
+    return int(base_points * combo["multiplier"])
+
+
+def tick_combo_timer(combo):
+    """Tick down combo timer, reset streak if expired"""
+    if combo["timer"] <= 0:
+        return {"streak": 0, "timer": 0, "multiplier": 1.0}
+
+    new_timer = combo["timer"] - 1
+    if new_timer == 0:
+        return {"streak": 0, "timer": 0, "multiplier": 1.0}
+
+    return {**combo, "timer": new_timer}
+
+
+def get_combo_display_text(combo):
+    """Get display text for current combo"""
+    streak = combo["streak"]
+    if streak < 3:
+        return ""
+    elif streak < 10:
+        return f"{streak}x COMBO!"
+    else:
+        return f"{streak}x MEGA COMBO!!"
+
+
+def reset_combo(combo):
+    """Reset combo to initial state (used when player gets hit)"""
+    return {"streak": 0, "timer": 0, "multiplier": 1.0}
+
+
+def get_combo_hud_text(combo):
+    """Get HUD text for combo counter (always visible)"""
+    streak = combo["streak"]
+    if streak == 0:
+        return "Combo: 0x"
+    else:
+        multiplier = combo["multiplier"]
+        return f"Combo: {streak}x ({multiplier}x)"
+
+
+def get_combo_timer_percentage(combo):
+    """Get combo timer as percentage (0.0 to 1.0) for progress bar"""
+    if combo["timer"] == 0:
+        return 0.0
+    return combo["timer"] / 120.0
+
+
+def get_combo_timer_color(combo):
+    """Get color for combo timer based on remaining time"""
+    if combo["streak"] == 0:
+        return (128, 128, 128)  # Gray when no combo
+
+    percentage = get_combo_timer_percentage(combo)
+    color_thresholds = [
+        (0.66, (0, 255, 0)),  # Green when high
+        (0.33, (255, 255, 0)),  # Yellow when medium
+        (0.0, (255, 0, 0)),  # Red when low
+    ]
+
+    for threshold, color in color_thresholds:
+        if percentage > threshold:
+            return color
+    return (255, 0, 0)  # Default red
 
 
 def create_inverted_bullet(x, y):
@@ -889,20 +952,31 @@ def get_dating_choices(shopkeeper_name):
 
 
 def get_sector_from_wave(wave_number):
-    """Calculate which sector (1-3) based on wave number"""
-    if wave_number <= 2:
+    """Calculate which sector (1-3) based on wave number
+
+    New structure: 2 regular waves + 1 boss per sector
+    Sector 1 (Invaders): Waves 1, 2, 3 (boss)
+    Sector 2 (Sidescroll): Waves 4, 5, 6 (boss)
+    Sector 3 (JRPG): Waves 7, 8, 9 (boss)
+    """
+    if wave_number <= 3:
         return 1
-    elif wave_number <= 4:
-        return 2
     elif wave_number <= 6:
+        return 2
+    elif wave_number <= 9:
         return 3
     else:
         return 3  # After game complete
 
 
 def is_sector_boss(wave_number):
-    """Check if this wave is a sector-ending boss (waves 2, 4, 6)"""
-    return wave_number in [2, 4, 6]
+    """Check if this wave is a sector-ending boss (waves 3, 6, 9)"""
+    return wave_number in [3, 6, 9]
+
+
+def is_boss_wave(wave_number):
+    """Alias for is_sector_boss for backwards compatibility"""
+    return is_sector_boss(wave_number)
 
 
 def get_sector_mode(sector_number):
@@ -912,23 +986,108 @@ def get_sector_mode(sector_number):
 
 
 def is_game_complete(wave_number):
-    """Check if player has completed all 3 sectors"""
-    return wave_number > 6
+    """Check if player has completed all 3 sectors (9 waves total)"""
+    return wave_number > 9
 
 
 def get_next_wave_content(wave_number):
-    """Determine what content to spawn for a given wave number"""
-    if wave_number > 6:
+    """Determine what content to spawn for a given wave number
+
+    Structure per sector:
+    - Wave 1-2: Regular mode content
+    - Wave 3: Boss in that mode
+    Then repeat for next sector
+    """
+    if wave_number > 9:
         return {"type": "complete"}
-    elif wave_number in [2, 4, 6]:
-        return {"type": "boss"}
-    elif wave_number == 3:
-        return {"type": "sidescroll"}
-    elif wave_number == 5:
-        return {"type": "jrpg"}
+
+    sector = get_sector_from_wave(wave_number)
+    mode = get_sector_mode(sector)
+
+    # Every 3rd wave is a boss in that sector's mode
+    if wave_number % 3 == 0:
+        return {"type": "boss", "mode": mode}
     else:
-        # Wave 1, 4 continuation - regular invaders
-        return {"type": "invaders"}
+        return {"type": mode, "mode": mode}
+
+
+# ============================================================================
+# SIDESCROLL ENHANCEMENTS (Obstacles & Boss)
+# ============================================================================
+
+
+def create_sidescroll_obstacle(x, y, obstacle_type="asteroid"):
+    """Create an environmental hazard for sidescroll mode"""
+    import random
+
+    return {
+        "x": x,
+        "y": y,
+        "type": obstacle_type,
+        "speed": random.randint(2, 4),
+    }
+
+
+def move_sidescroll_obstacle(obstacle):
+    """Move obstacle left (same direction as enemies)"""
+    return {**obstacle, "x": obstacle["x"] - obstacle["speed"]}
+
+
+def create_sidescroll_boss(wave=6):
+    """Create a sidescroll boss with phases"""
+    base_health = 150 + (wave - 6) * 50  # Scales with wave
+    return {
+        "x": 700,
+        "y": 300,
+        "health": base_health,
+        "max_health": base_health,
+        "phase": 1,
+        "movement_timer": 0,
+        "attack_cooldown": 0,
+    }
+
+
+def damage_sidescroll_boss(boss, damage):
+    """Damage the sidescroll boss"""
+    return {**boss, "health": max(0, boss["health"] - damage)}
+
+
+def is_sidescroll_boss_alive(boss):
+    """Check if sidescroll boss is still alive"""
+    return boss["health"] > 0
+
+
+def get_sidescroll_boss_phase(boss):
+    """Get current boss phase based on health percentage"""
+    health_percent = boss["health"] / boss["max_health"]
+    if health_percent > 0.66:
+        return 1
+    elif health_percent > 0.33:
+        return 2
+    else:
+        return 3
+
+
+def update_sidescroll_boss_position(boss, frames_elapsed=1):
+    """Update boss position with wave movement pattern"""
+    import math
+
+    # Sine wave movement (use frames_elapsed for time-based movement)
+    new_timer = boss["movement_timer"] + frames_elapsed
+    y_offset = math.sin(new_timer * 0.05) * 100
+    new_y = 300 + y_offset  # Center at 300, wave up/down
+
+    # Slowly move toward player
+    phase = get_sidescroll_boss_phase(boss)
+    x_movement = -0.5 * frames_elapsed if phase >= 2 else 0  # Moves forward in phase 2+
+
+    return {
+        **boss,
+        "y": new_y,
+        "x": boss["x"] + x_movement,
+        "movement_timer": new_timer,
+        "phase": phase,
+    }
 
 
 # ============================================================================
@@ -976,11 +1135,15 @@ def create_jrpg_battle(wave_number):
 
 
 def jrpg_player_attack(battle, target_index):
-    """Player attacks a specific enemy"""
+    """Player attacks a specific enemy with critical hit chance"""
     import random
 
-    # Deal 10-20 damage
-    damage = random.randint(10, 20)
+    # Base damage 15-25
+    base_damage = random.randint(15, 25)
+
+    # 20% critical hit chance for 2x damage
+    is_critical = random.random() < 0.20
+    damage = base_damage * 2 if is_critical else base_damage
 
     enemies = battle["enemies"].copy()
     target = enemies[target_index].copy()
@@ -997,6 +1160,9 @@ def jrpg_player_attack(battle, target_index):
         **battle,
         "enemies": enemies,
         "turn": "enemy",
+        "last_damage": damage,
+        "last_critical": is_critical,
+        "last_action": "attack",
     }
 
 
@@ -1006,7 +1172,85 @@ def jrpg_player_defend(battle):
         **battle,
         "player_defending": True,
         "turn": "enemy",
+        "last_action": "defend",
     }
+
+
+def jrpg_player_use_skill(battle, skill_name, target_index=0):
+    """Player uses a special skill"""
+    import random
+
+    skills = {
+        "Power Strike": {
+            "damage": random.randint(30, 50),
+            "target": "single",
+            "type": "attack",
+        },
+        "Multi-Slash": {
+            "damage": random.randint(15, 25),
+            "target": "all",
+            "type": "attack",
+        },
+        "Heal": {
+            "healing": 30,
+            "target": "self",
+            "type": "heal",
+        },
+        "Focus": {
+            "buff": "damage",
+            "amount": 1.5,
+            "target": "self",
+            "type": "buff",
+        },
+    }
+
+    skill = skills.get(skill_name)
+    if not skill:
+        return battle
+
+    new_battle = {
+        **battle,
+        "turn": "enemy",
+        "last_action": "skill",
+        "last_skill": skill_name,
+    }
+
+    if skill["type"] == "attack":
+        if skill["target"] == "all":
+            # Attack all enemies
+            new_enemies = []
+            total_damage = 0
+            for enemy in battle["enemies"]:
+                enemy_copy = enemy.copy()
+                enemy_copy["hp"] -= skill["damage"]
+                total_damage += skill["damage"]
+                if enemy_copy["hp"] > 0:
+                    new_enemies.append(enemy_copy)
+            new_battle["enemies"] = new_enemies
+            new_battle["last_damage"] = total_damage
+        else:
+            # Single target
+            enemies = battle["enemies"].copy()
+            if target_index < len(enemies):
+                target = enemies[target_index].copy()
+                target["hp"] -= skill["damage"]
+                if target["hp"] <= 0:
+                    enemies.pop(target_index)
+                else:
+                    enemies[target_index] = target
+                new_battle["enemies"] = enemies
+                new_battle["last_damage"] = skill["damage"]
+
+    elif skill["type"] == "heal":
+        healed = min(battle["player_max_hp"], battle["player_hp"] + skill["healing"])
+        new_battle["player_hp"] = healed
+        new_battle["last_healing"] = skill["healing"]
+
+    elif skill["type"] == "buff":
+        new_battle["player_buff"] = skill["amount"]
+        new_battle["buff_duration"] = 2  # Lasts 2 turns
+
+    return new_battle
 
 
 def jrpg_enemy_turn(battle):
@@ -1037,5 +1281,92 @@ def is_jrpg_battle_won(battle):
 
 
 def is_jrpg_battle_lost(battle):
-    """Check if battle is lost (player HP <= 0)"""
+    """Check if player lost the battle (HP <= 0)"""
     return battle["player_hp"] <= 0
+
+
+# ============================================================================
+# JRPG BOSS SYSTEM (Wave 9)
+# ============================================================================
+
+
+def create_jrpg_boss_battle(wave=9):
+    """Create a JRPG boss battle instead of regular enemies"""
+    boss_hp = 250 + (wave - 9) * 50  # Scales with wave
+
+    return {
+        "boss": {
+            "hp": boss_hp,
+            "max_hp": boss_hp,
+            "phase": 1,
+            "name": "The Cosmic Tyrant",
+            "special_attacks": [
+                "Meteor Strike",
+                "Dark Pulse",
+                "Void Drain",
+                "Cosmic Beam",
+            ],
+        },
+        "player_hp": 100,
+        "player_max_hp": 100,
+        "turn": "player",
+        "player_defending": False,
+    }
+
+
+def jrpg_boss_take_damage(boss, damage):
+    """Deal damage to JRPG boss"""
+    new_hp = max(0, boss["hp"] - damage)
+    new_phase = get_jrpg_boss_phase({"hp": new_hp, "max_hp": boss["max_hp"]})
+    return {
+        **boss,
+        "hp": new_hp,
+        "phase": new_phase,
+    }
+
+
+def get_jrpg_boss_phase(boss):
+    """Get current JRPG boss phase based on HP"""
+    health_percent = boss["hp"] / boss["max_hp"]
+    if health_percent > 0.66:
+        return 1
+    elif health_percent > 0.33:
+        return 2
+    else:
+        return 3
+
+
+def is_jrpg_boss_alive(boss):
+    """Check if JRPG boss is still alive"""
+    return boss["hp"] > 0
+
+
+def get_jrpg_boss_damage_multiplier(phase):
+    """Get damage multiplier based on boss phase"""
+    multipliers = {1: 1.0, 2: 1.5, 3: 2.0}
+    return multipliers.get(phase, 1.0)
+
+
+def jrpg_boss_special_attack(battle, boss):
+    """Boss uses a special attack"""
+    import random
+
+    # Select random special attack
+    attack_name = random.choice(boss["special_attacks"])
+
+    # Base damage 15-30
+    base_damage = random.randint(15, 30)
+
+    # Apply phase multiplier
+    phase = boss.get("phase", 1)
+    multiplier = get_jrpg_boss_damage_multiplier(phase)
+    damage = int(base_damage * multiplier)
+
+    # Reduce if player defending
+    if battle.get("player_defending", False):
+        damage = damage // 2
+
+    return {
+        "damage": damage,
+        "attack_name": attack_name,
+    }

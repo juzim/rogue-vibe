@@ -163,40 +163,38 @@ class TestBoss:
 class TestPowerup:
     """Test suite for Powerup system"""
 
-    def test_should_create_powerup_at_position(self):
-        from space_invaders import create_powerup
+    def test_should_create_coin_at_position(self):
+        from space_invaders import create_coin
 
-        powerup = create_powerup(100, 200, "speed")
-        assert powerup["x"] == 100
-        assert powerup["y"] == 200
-        assert powerup["type"] == "speed"
+        coin = create_coin(100, 200)
+        assert coin["x"] == 100
+        assert coin["y"] == 200
+        assert coin["type"] == "coin"
 
-    def test_should_move_powerup_down(self):
-        from space_invaders import move_powerup
+    def test_should_move_coin_down(self):
+        from space_invaders import move_coin
 
-        powerup = {"x": 100, "y": 200, "type": "speed"}
-        moved = move_powerup(powerup)
+        coin = {"x": 100, "y": 200, "type": "coin"}
+        moved = move_coin(coin)
         assert moved["y"] < 200
 
-    def test_should_randomly_drop_powerup(self):
-        from space_invaders import should_drop_powerup
+    def test_should_always_drop_coin(self):
+        from space_invaders import should_drop_coin
 
-        # Test that it returns boolean
-        result = should_drop_powerup()
-        assert isinstance(result, bool)
+        # Coins always drop (100% rate)
+        result = should_drop_coin()
+        assert result == True
 
-    def test_should_apply_powerup_to_player(self):
-        from space_invaders import apply_powerup
+    def test_should_collect_coin_and_increment_count(self):
+        from space_invaders import collect_coin
 
-        player = {"powerups": {}}
-        powerup = {"type": "spread"}
-        updated_player = apply_powerup(player, powerup)
-        assert "spread" in updated_player["powerups"]
-        assert updated_player["powerups"]["spread"] == 1
+        player = {"coins": 5}
+        updated_player = collect_coin(player)
+        assert updated_player["coins"] == 6
 
-        # Apply same powerup again - should stack
-        updated_player = apply_powerup(updated_player, powerup)
-        assert updated_player["powerups"]["spread"] == 2
+        # Collect another coin
+        updated_player = collect_coin(updated_player)
+        assert updated_player["coins"] == 7
 
 
 class TestWaveSystem:
@@ -218,10 +216,13 @@ class TestWaveSystem:
     def test_should_know_if_boss_wave(self):
         from space_invaders import is_boss_wave
 
-        assert is_boss_wave(2) is True
-        assert is_boss_wave(4) is True
+        # New structure: bosses on waves 3, 6, 9
+        assert is_boss_wave(3) is True
+        assert is_boss_wave(6) is True
+        assert is_boss_wave(9) is True
         assert is_boss_wave(1) is False
-        assert is_boss_wave(3) is False
+        assert is_boss_wave(2) is False
+        assert is_boss_wave(4) is False
 
 
 class TestCoins:
@@ -246,30 +247,26 @@ class TestCoins:
         updated_player = collect_coin(updated_player)
         assert updated_player["coins"] == 2
 
-    def test_should_know_when_all_powerups_maxed(self):
-        from space_invaders import are_all_powerups_maxed
+    def test_should_collect_multiple_coins(self):
+        from space_invaders import collect_coin
 
-        # Not maxed
-        player = {"powerups": {"count": 3, "spread": 2, "speed": 3}}
-        assert are_all_powerups_maxed(player) is False
+        # Start with 0 coins
+        player = {"coins": 0}
 
-        # All maxed
-        player_maxed = {"powerups": {"count": 3, "spread": 3, "speed": 3}}
-        assert are_all_powerups_maxed(player_maxed) is True
+        # Collect 10 coins
+        for _ in range(10):
+            player = collect_coin(player)
 
-    def test_should_cap_powerups_at_level_3(self):
-        from space_invaders import apply_powerup
+        assert player["coins"] == 10
 
-        player = {"powerups": {"spread": 2}}
-        powerup = {"type": "spread"}
+    def test_coins_from_new_player(self):
+        from space_invaders import collect_coin
 
-        # Level 2 -> 3
-        player = apply_powerup(player, powerup)
-        assert player["powerups"]["spread"] == 3
+        # Player without coins key
+        player = {}
+        player = collect_coin(player)
 
-        # Level 3 -> still 3 (capped)
-        player = apply_powerup(player, powerup)
-        assert player["powerups"]["spread"] == 3
+        assert player["coins"] == 1
 
 
 class TestAlienHealth:
@@ -790,26 +787,30 @@ class TestSectorSystem:
     def test_should_calculate_sector_from_wave(self):
         from space_invaders import get_sector_from_wave
 
-        # Sector 1: Waves 1-2
+        # Sector 1: Waves 1-3 (including boss)
         assert get_sector_from_wave(1) == 1
         assert get_sector_from_wave(2) == 1
+        assert get_sector_from_wave(3) == 1
 
-        # Sector 2: Waves 3-4
-        assert get_sector_from_wave(3) == 2
+        # Sector 2: Waves 4-6 (including boss)
         assert get_sector_from_wave(4) == 2
+        assert get_sector_from_wave(5) == 2
+        assert get_sector_from_wave(6) == 2
 
-        # Sector 3: Waves 5-6
-        assert get_sector_from_wave(5) == 3
-        assert get_sector_from_wave(6) == 3
+        # Sector 3: Waves 7-9 (including boss)
+        assert get_sector_from_wave(7) == 3
+        assert get_sector_from_wave(8) == 3
+        assert get_sector_from_wave(9) == 3
 
     def test_should_identify_sector_boss_waves(self):
         from space_invaders import is_sector_boss
 
-        assert is_sector_boss(2) is True  # Sector 1 boss
-        assert is_sector_boss(4) is True  # Sector 2 boss
-        assert is_sector_boss(6) is True  # Sector 3 boss
+        assert is_sector_boss(3) is True  # Sector 1 boss
+        assert is_sector_boss(6) is True  # Sector 2 boss
+        assert is_sector_boss(9) is True  # Sector 3 boss
         assert is_sector_boss(1) is False
-        assert is_sector_boss(3) is False
+        assert is_sector_boss(2) is False
+        assert is_sector_boss(4) is False
 
     def test_should_get_sector_mode(self):
         from space_invaders import get_sector_mode
@@ -821,8 +822,9 @@ class TestSectorSystem:
     def test_should_detect_game_completion(self):
         from space_invaders import is_game_complete
 
-        assert is_game_complete(7) is True
-        assert is_game_complete(6) is False
+        assert is_game_complete(10) is True
+        assert is_game_complete(9) is False
+        assert is_game_complete(1) is False
 
 
 class TestJRPGCombat:
@@ -1014,63 +1016,411 @@ class TestJRPGCombat:
 
 
 class TestWaveProgression:
-    """Test suite for proper wave progression through sectors"""
+    """Test suite for new wave progression: 2 regular + mode boss per sector"""
 
     def test_should_identify_correct_boss_waves_only(self):
         from space_invaders import is_boss_wave
 
-        # Boss waves in 3-sector system
-        assert is_boss_wave(2) is True  # Sector 1 boss
-        assert is_boss_wave(4) is True  # Sector 2 boss
-        assert is_boss_wave(6) is True  # Sector 3 boss
+        # Boss waves: every 3rd wave is a mode-specific boss
+        assert is_boss_wave(3) is True  # Sector 1 boss (invaders)
+        assert is_boss_wave(6) is True  # Sector 2 boss (sidescroll)
+        assert is_boss_wave(9) is True  # Sector 3 boss (JRPG)
 
         # Regular waves
-        assert is_boss_wave(1) is False  # Sector 1 regular
-        assert is_boss_wave(3) is False  # Sector 2 regular
-        assert is_boss_wave(5) is False  # Sector 3 regular
+        assert is_boss_wave(1) is False  # Sector 1 wave 1
+        assert is_boss_wave(2) is False  # Sector 1 wave 2
+        assert is_boss_wave(4) is False  # Sector 2 wave 1
+        assert is_boss_wave(5) is False  # Sector 2 wave 2
+        assert is_boss_wave(7) is False  # Sector 3 wave 1
+        assert is_boss_wave(8) is False  # Sector 3 wave 2
 
-        # After game complete - no more bosses
-        assert is_boss_wave(7) is False
-        assert is_boss_wave(8) is False
+        # After game complete
+        assert is_boss_wave(10) is False
 
-    def test_should_determine_next_wave_content_after_wave_1(self):
+    def test_should_get_sector_from_wave_number(self):
+        from space_invaders import get_sector_from_wave
+
+        # Sector 1: waves 1-3 (invaders)
+        assert get_sector_from_wave(1) == 1
+        assert get_sector_from_wave(2) == 1
+        assert get_sector_from_wave(3) == 1
+
+        # Sector 2: waves 4-6 (sidescroll)
+        assert get_sector_from_wave(4) == 2
+        assert get_sector_from_wave(5) == 2
+        assert get_sector_from_wave(6) == 2
+
+        # Sector 3: waves 7-9 (JRPG)
+        assert get_sector_from_wave(7) == 3
+        assert get_sector_from_wave(8) == 3
+        assert get_sector_from_wave(9) == 3
+
+    def test_should_get_mode_for_sector(self):
+        from space_invaders import get_sector_mode
+
+        assert get_sector_mode(1) == "invaders"
+        assert get_sector_mode(2) == "sidescroll"
+        assert get_sector_mode(3) == "jrpg"
+
+    def test_should_determine_wave_1_is_invaders(self):
         from space_invaders import get_next_wave_content
 
-        # After wave 1 → wave 2 is boss
-        content = get_next_wave_content(wave_number=2)
-        assert content["type"] == "boss"
+        content = get_next_wave_content(wave_number=1)
+        assert content["type"] == "invaders"
+        assert content["mode"] == "invaders"
 
-    def test_should_determine_next_wave_content_after_wave_2_boss(self):
+    def test_should_determine_wave_3_is_invaders_boss(self):
         from space_invaders import get_next_wave_content
 
-        # After wave 2 boss → wave 3 is sidescroll
         content = get_next_wave_content(wave_number=3)
-        assert content["type"] == "sidescroll"
-
-    def test_should_determine_next_wave_content_after_wave_3_sidescroll(self):
-        from space_invaders import get_next_wave_content
-
-        # After wave 3 sidescroll → wave 4 is boss
-        content = get_next_wave_content(wave_number=4)
         assert content["type"] == "boss"
+        assert content["mode"] == "invaders"
 
-    def test_should_determine_next_wave_content_after_wave_4_boss(self):
+    def test_should_determine_wave_4_is_sidescroll(self):
         from space_invaders import get_next_wave_content
 
-        # After wave 4 boss → wave 5 is JRPG
-        content = get_next_wave_content(wave_number=5)
-        assert content["type"] == "jrpg"
+        content = get_next_wave_content(wave_number=4)
+        assert content["type"] == "sidescroll"
+        assert content["mode"] == "sidescroll"
 
-    def test_should_determine_next_wave_content_after_wave_5_jrpg(self):
+    def test_should_determine_wave_6_is_sidescroll_boss(self):
         from space_invaders import get_next_wave_content
 
-        # After wave 5 JRPG → wave 6 is boss
         content = get_next_wave_content(wave_number=6)
         assert content["type"] == "boss"
+        assert content["mode"] == "sidescroll"
 
-    def test_should_determine_game_complete_after_wave_6(self):
+    def test_should_determine_wave_7_is_jrpg(self):
         from space_invaders import get_next_wave_content
 
-        # After wave 6 boss → game complete
         content = get_next_wave_content(wave_number=7)
+        assert content["type"] == "jrpg"
+        assert content["mode"] == "jrpg"
+
+    def test_should_determine_wave_9_is_jrpg_boss(self):
+        from space_invaders import get_next_wave_content
+
+        content = get_next_wave_content(wave_number=9)
+        assert content["type"] == "boss"
+        assert content["mode"] == "jrpg"
+
+    def test_should_determine_game_complete_after_wave_9(self):
+        from space_invaders import get_next_wave_content
+
+        content = get_next_wave_content(wave_number=10)
         assert content["type"] == "complete"
+
+    def test_should_check_game_complete(self):
+        from space_invaders import is_game_complete
+
+        assert is_game_complete(9) is False
+        assert is_game_complete(10) is True
+        assert is_game_complete(15) is True
+
+
+class TestSidescrollEnhancements:
+    """Test suite for sidescroll environmental hazards and boss"""
+
+    def test_should_create_asteroid(self):
+        from space_invaders import create_sidescroll_obstacle
+
+        obstacle = create_sidescroll_obstacle(x=500, y=300, obstacle_type="asteroid")
+        assert obstacle["x"] == 500
+        assert obstacle["y"] == 300
+        assert obstacle["type"] == "asteroid"
+        assert obstacle["speed"] > 0
+
+    def test_should_move_obstacle_left(self):
+        from space_invaders import move_sidescroll_obstacle
+
+        obstacle = {"x": 500, "y": 300, "type": "asteroid", "speed": 3}
+        moved = move_sidescroll_obstacle(obstacle)
+        assert moved["x"] == 497  # Moved left by speed
+
+    def test_should_check_obstacle_collision(self):
+        from space_invaders import check_collision
+
+        obstacle = {"x": 100, "y": 100}
+        player = {"x": 100, "y": 100}
+        assert check_collision(obstacle, player) is True
+
+    def test_should_create_sidescroll_boss(self):
+        from space_invaders import create_sidescroll_boss
+
+        boss = create_sidescroll_boss(wave=6)
+        assert boss["x"] > 0
+        assert boss["y"] > 0
+        assert boss["health"] > 0
+        assert boss["max_health"] > 0
+        assert "phase" in boss
+
+    def test_should_damage_sidescroll_boss(self):
+        from space_invaders import damage_sidescroll_boss
+
+        boss = {"health": 100, "max_health": 100}
+        damaged_boss = damage_sidescroll_boss(boss, 10)
+        assert damaged_boss["health"] == 90
+
+    def test_should_check_sidescroll_boss_alive(self):
+        from space_invaders import is_sidescroll_boss_alive
+
+        boss_alive = {"health": 50, "max_health": 100}
+        boss_dead = {"health": 0, "max_health": 100}
+
+        assert is_sidescroll_boss_alive(boss_alive) is True
+        assert is_sidescroll_boss_alive(boss_dead) is False
+
+    def test_should_get_boss_phase(self):
+        from space_invaders import get_sidescroll_boss_phase
+
+        boss_phase1 = {"health": 80, "max_health": 100}
+        boss_phase2 = {"health": 40, "max_health": 100}
+        boss_phase3 = {"health": 10, "max_health": 100}
+
+        assert get_sidescroll_boss_phase(boss_phase1) == 1
+        assert get_sidescroll_boss_phase(boss_phase2) == 2
+        assert get_sidescroll_boss_phase(boss_phase3) == 3
+
+    def test_should_update_sidescroll_boss_movement(self):
+        from space_invaders import update_sidescroll_boss_position
+
+        boss = {
+            "x": 600,
+            "y": 300,
+            "health": 100,
+            "max_health": 100,
+            "phase": 1,
+            "movement_timer": 0,
+        }
+        updated = update_sidescroll_boss_position(boss, 60)  # 1 second elapsed
+
+        # Boss should have moved
+        assert updated["x"] != boss["x"] or updated["y"] != boss["y"]
+        assert updated["movement_timer"] == 60
+
+
+class TestJRPGBoss:
+    """Test suite for JRPG boss mechanics"""
+
+    def test_should_create_jrpg_boss_battle(self):
+        from space_invaders import create_jrpg_boss_battle
+
+        boss_battle = create_jrpg_boss_battle(wave=9)
+        assert "boss" in boss_battle
+        assert boss_battle["boss"]["hp"] > 0
+        assert boss_battle["boss"]["max_hp"] > 0
+        assert "phase" in boss_battle["boss"]
+        assert boss_battle["player_hp"] == 100
+
+    def test_should_create_boss_with_special_attacks(self):
+        from space_invaders import create_jrpg_boss_battle
+
+        boss_battle = create_jrpg_boss_battle(wave=9)
+        boss = boss_battle["boss"]
+        assert "special_attacks" in boss
+        assert len(boss["special_attacks"]) > 0
+
+    def test_should_damage_jrpg_boss(self):
+        from space_invaders import jrpg_boss_take_damage
+
+        boss = {"hp": 200, "max_hp": 200, "phase": 1}
+        damaged = jrpg_boss_take_damage(boss, 50)
+        assert damaged["hp"] == 150
+
+    def test_should_get_jrpg_boss_phase(self):
+        from space_invaders import get_jrpg_boss_phase
+
+        boss_phase1 = {"hp": 200, "max_hp": 200}
+        boss_phase2 = {"hp": 100, "max_hp": 200}
+        boss_phase3 = {"hp": 40, "max_hp": 200}
+
+        assert get_jrpg_boss_phase(boss_phase1) == 1
+        assert get_jrpg_boss_phase(boss_phase2) == 2
+        assert get_jrpg_boss_phase(boss_phase3) == 3
+
+    def test_should_check_jrpg_boss_alive(self):
+        from space_invaders import is_jrpg_boss_alive
+
+        boss_alive = {"hp": 50, "max_hp": 200}
+        boss_dead = {"hp": 0, "max_hp": 200}
+
+        assert is_jrpg_boss_alive(boss_alive) is True
+        assert is_jrpg_boss_alive(boss_dead) is False
+
+    def test_should_jrpg_boss_use_special_attack(self):
+        from space_invaders import jrpg_boss_special_attack
+
+        boss = {
+            "hp": 200,
+            "max_hp": 200,
+            "phase": 2,
+            "special_attacks": ["Meteor Strike", "Dark Pulse"],
+        }
+        battle = {"player_hp": 100, "player_defending": False}
+
+        result = jrpg_boss_special_attack(battle, boss)
+
+        # Should deal damage and return attack name
+        assert "damage" in result
+        assert "attack_name" in result
+        assert result["damage"] > 0
+
+    def test_should_increase_boss_power_in_phase_3(self):
+        from space_invaders import get_jrpg_boss_damage_multiplier
+
+        # Phase 1: normal damage (1x)
+        assert get_jrpg_boss_damage_multiplier(1) == 1.0
+
+        # Phase 2: increased damage (1.5x)
+        assert get_jrpg_boss_damage_multiplier(2) == 1.5
+
+        # Phase 3: maximum damage (2.0x)
+        assert get_jrpg_boss_damage_multiplier(3) == 2.0
+
+
+class TestComboSystem:
+    """Test suite for combo/streak system that rewards consecutive kills"""
+
+    def test_should_create_combo_state(self):
+        from space_invaders import create_combo_state
+
+        combo = create_combo_state()
+        assert combo["streak"] == 0
+        assert combo["timer"] == 0
+        assert combo["multiplier"] == 1.0
+
+    def test_should_increment_streak_on_kill(self):
+        from space_invaders import increment_combo_streak
+
+        combo = {"streak": 0, "timer": 0, "multiplier": 1.0}
+        new_combo = increment_combo_streak(combo, frames=120)
+
+        assert new_combo["streak"] == 1
+        assert new_combo["timer"] == 120
+        assert new_combo["multiplier"] == 1.0
+
+    def test_should_calculate_multiplier_from_streak(self):
+        from space_invaders import calculate_combo_multiplier
+
+        assert calculate_combo_multiplier(0) == 1.0
+        assert calculate_combo_multiplier(1) == 1.0
+        assert calculate_combo_multiplier(2) == 1.0
+        assert calculate_combo_multiplier(3) == 1.25
+        assert calculate_combo_multiplier(5) == 1.5
+        assert calculate_combo_multiplier(10) == 2.0
+        assert calculate_combo_multiplier(20) == 3.0
+        assert calculate_combo_multiplier(50) == 5.0
+
+    def test_should_apply_combo_to_score(self):
+        from space_invaders import apply_combo_to_score
+
+        combo = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        base_points = 10
+        score = apply_combo_to_score(base_points, combo)
+
+        assert score == 15
+
+    def test_should_tick_down_combo_timer(self):
+        from space_invaders import tick_combo_timer
+
+        combo = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        new_combo = tick_combo_timer(combo)
+
+        assert new_combo["timer"] == 59
+        assert new_combo["streak"] == 5
+
+    def test_should_reset_streak_when_timer_expires(self):
+        from space_invaders import tick_combo_timer
+
+        combo = {"streak": 10, "timer": 1, "multiplier": 2.0}
+        new_combo = tick_combo_timer(combo)
+
+        assert new_combo["timer"] == 0
+        assert new_combo["streak"] == 0
+        assert new_combo["multiplier"] == 1.0
+
+    def test_should_not_reset_streak_if_timer_active(self):
+        from space_invaders import tick_combo_timer
+
+        combo = {"streak": 5, "timer": 30, "multiplier": 1.5}
+        new_combo = tick_combo_timer(combo)
+
+        assert new_combo["streak"] == 5
+        assert new_combo["timer"] == 29
+
+    def test_should_get_combo_display_text(self):
+        from space_invaders import get_combo_display_text
+
+        combo_low = {"streak": 2, "timer": 60, "multiplier": 1.0}
+        assert get_combo_display_text(combo_low) == ""
+
+        combo_mid = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        assert get_combo_display_text(combo_mid) == "5x COMBO!"
+
+        combo_high = {"streak": 20, "timer": 60, "multiplier": 3.0}
+        assert get_combo_display_text(combo_high) == "20x MEGA COMBO!!"
+
+    def test_should_update_multiplier_when_streak_changes(self):
+        from space_invaders import increment_combo_streak
+
+        combo = {"streak": 2, "timer": 0, "multiplier": 1.0}
+        new_combo = increment_combo_streak(combo, frames=120)
+
+        assert new_combo["streak"] == 3
+        assert new_combo["multiplier"] == 1.25
+
+    def test_should_reset_combo_on_player_hit(self):
+        from space_invaders import reset_combo
+
+        combo = {"streak": 15, "timer": 60, "multiplier": 2.0}
+        new_combo = reset_combo(combo)
+
+        assert new_combo["streak"] == 0
+        assert new_combo["timer"] == 0
+        assert new_combo["multiplier"] == 1.0
+
+    def test_should_get_combo_hud_text(self):
+        from space_invaders import get_combo_hud_text
+
+        combo_none = {"streak": 0, "timer": 0, "multiplier": 1.0}
+        assert get_combo_hud_text(combo_none) == "Combo: 0x"
+
+        combo_active = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        assert get_combo_hud_text(combo_active) == "Combo: 5x (1.5x)"
+
+        combo_high = {"streak": 25, "timer": 30, "multiplier": 3.0}
+        assert get_combo_hud_text(combo_high) == "Combo: 25x (3.0x)"
+
+    def test_should_calculate_combo_timer_percentage(self):
+        from space_invaders import get_combo_timer_percentage
+
+        combo_full = {"streak": 5, "timer": 120, "multiplier": 1.5}
+        assert get_combo_timer_percentage(combo_full) == 1.0
+
+        combo_half = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        assert get_combo_timer_percentage(combo_half) == 0.5
+
+        combo_quarter = {"streak": 5, "timer": 30, "multiplier": 1.5}
+        assert get_combo_timer_percentage(combo_quarter) == 0.25
+
+        combo_expired = {"streak": 0, "timer": 0, "multiplier": 1.0}
+        assert get_combo_timer_percentage(combo_expired) == 0.0
+
+    def test_should_get_combo_timer_color(self):
+        from space_invaders import get_combo_timer_color
+
+        combo_high = {"streak": 5, "timer": 100, "multiplier": 1.5}
+        color = get_combo_timer_color(combo_high)
+        assert color == (0, 255, 0)  # Green when timer high
+
+        combo_medium = {"streak": 5, "timer": 60, "multiplier": 1.5}
+        color = get_combo_timer_color(combo_medium)
+        assert color == (255, 255, 0)  # Yellow when timer medium
+
+        combo_low = {"streak": 5, "timer": 20, "multiplier": 1.5}
+        color = get_combo_timer_color(combo_low)
+        assert color == (255, 0, 0)  # Red when timer low
+
+        combo_none = {"streak": 0, "timer": 0, "multiplier": 1.0}
+        color = get_combo_timer_color(combo_none)
+        assert color == (128, 128, 128)  # Gray when no combo
