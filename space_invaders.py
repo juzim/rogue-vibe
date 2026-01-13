@@ -376,9 +376,50 @@ def is_player_invincible(player):
     return player.get("invincible_frames", 0) > 0
 
 
-def get_shop_items():
-    """Return dictionary of all shop items with metadata"""
-    return {
+def get_shopkeeper_inventory(shopkeeper_name):
+    """Return which items each shopkeeper sells (shopkeeper-specific inventory)"""
+    inventories = {
+        "zara": [
+            "extra_lives",
+            "coin_magnet",
+            "lucky_clover",
+            "second_chance",
+            "tip_jar",
+        ],
+        "blorp": [
+            "shield_generator",
+            "phoenix_rebirth",
+            "regeneration",
+            "invincibility_start",
+            "tip_jar",
+        ],
+        "gleep": [
+            "starting_spread",
+            "starting_speed",
+            "starting_count",
+            "piercing_rounds",
+            "boss_slayer",
+            "tip_jar",
+        ],
+        "xylara": [
+            "bullet_time",
+            "rainbow_powerup",
+            "ultimate_weapon",
+            "time_lord",
+            "tip_jar",
+        ],
+        "boltz": ["revenge_shot", "cosmic_armor", "tip_jar"],
+    }
+    return inventories.get(shopkeeper_name, [])
+
+
+def get_shop_items(shopkeeper_name=None):
+    """Return dictionary of all shop items with metadata
+
+    Args:
+        shopkeeper_name: If provided, only return items this shopkeeper sells
+    """
+    all_items = {
         "extra_lives": {
             "name": "Extra Life",
             "description": "+1 starting life",
@@ -531,7 +572,22 @@ def get_shop_items():
             "max_level": 1,
             "type": "boolean",
         },
+        "tip_jar": {
+            "name": "Tip Jar",
+            "description": "Leave a tip! (Builds relationship)",
+            "base_price": 20,
+            "value_multiplier": 1.0,
+            "max_level": 999,  # Infinite purchases!
+            "type": "numeric",
+        },
     }
+
+    # If shopkeeper specified, filter to only their items
+    if shopkeeper_name:
+        inventory = get_shopkeeper_inventory(shopkeeper_name)
+        return {key: all_items[key] for key in inventory if key in all_items}
+
+    return all_items
 
 
 def get_upgrade_price(upgrade_key, current_level):

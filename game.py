@@ -226,8 +226,8 @@ class SpaceInvadersGame(arcade.Window):
         self.shopkeeper_sprite_list = arcade.SpriteList()
         self.shopkeeper_sprite_list.append(self.shopkeeper_sprite)
 
-        # Create shop items list (filter to affordable/available)
-        all_items = get_shop_items()
+        # Create shop items list (filter to this shopkeeper's inventory)
+        all_items = get_shop_items(self.current_shopkeeper)
         self.shop_items_list = []
         for key, item in all_items.items():
             self.shop_items_list.append({"key": key, **item})

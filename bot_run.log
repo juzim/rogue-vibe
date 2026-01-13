@@ -1,0 +1,61 @@
+/home/julian/dev/ai_game_test/.venv/lib/python3.12/site-packages/arcade/exceptions.py:138: PerformanceWarning: draw_text is an extremely slow function for displaying text. Consider using Text objects instead.
+  warnings.warn(message, warning_type)
+🖥️ Fullscreen mode enabled! Press F to toggle, ESC to exit.
+😇 God mode auto-enabled! (999 lives)
+💥 Damage multiplier: 50x (bosses die faster!)
+
+======================================================================
+🤖 FULL FEATURE BOT STARTED
+======================================================================
+Debug Mode: True
+God Mode: True
+Damage Multiplier: 50x
+Max Duration: 240s (0 = unlimited)
+Shopkeeper Rotation: zara → blorp → gleep → xylara → boltz
+
+Goal: Complete all 6 waves, buy all upgrades, romance all shopkeepers
+
+Controls:
+  [ESC] - Stop bot and show statistics
+  [W] - Skip to next wave
+======================================================================
+
+🎮 State Change: PLAYING
+   💥 Cheat: Destroying 19 aliens!
+✅ Wave 0 → Wave 1
+   💥 Cheat: Destroying 14 aliens!
+✅ Wave 1 → Wave 2
+   💥 Cheat: Destroying boss!
+
+🛑 Bot stopped by user
+
+======================================================================
+🤖 FULL FEATURE BOT STATISTICS
+======================================================================
+Total Time: 10.6s (530 frames)
+Deaths: 0
+Final Wave: 2
+Final Score: 166
+Final Coins: 58593
+
+SHOP & ROMANCE:
+  Shop Visits: 0
+  Items Purchased: 0
+  Total Spent: 0 coins
+  Romances Unlocked: 0/5
+
+FEATURE COVERAGE:
+  Sidescroll Reached: ❌ NO
+  JRPG Reached: ❌ NO
+  Victory Reached: ❌ NO
+
+State Journey: playing
+
+SHOPKEEPER RELATIONSHIPS:
+     zara     - 0/5 hearts (0 coins spent)
+     blorp    - 0/5 hearts (0 coins spent)
+  💕 gleep    - 5/5 hearts (1953 coins spent)
+     xylara   - 0/5 hearts (0 coins spent)
+     boltz    - 0/5 hearts (0 coins spent)
+======================================================================
+
