@@ -1,6 +1,7 @@
 """Code analysis to find potential bugs"""
 
 import re
+from pathlib import Path
 
 
 def check_duplicate_code():
@@ -9,7 +10,9 @@ def check_duplicate_code():
     print("CHECKING FOR DUPLICATE CODE BLOCKS")
     print("=" * 60)
 
-    with open("game.py", "r") as f:
+    # Get path relative to parent directory
+    game_path = Path(__file__).parent.parent / "game.py"
+    with open(game_path, "r") as f:
         lines = f.readlines()
 
     # Look for duplicate sidescroll check

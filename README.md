@@ -1,3 +1,11 @@
+██████╗  ██████╗  ██████╗ ██╗   ██╗███████╗     ██╗   ██╗██╗██████╗ ███████╗
+██╔══██╗██╔═══██╗██╔════╝ ██║   ██║██╔════╝     ██║   ██║██║██╔══██╗██╔════╝
+██████╔╝██║   ██║██║  ███╗██║   ██║█████╗       ██║   ██║██║██████╔╝█████╗
+██╔══██╗██║   ██║██║   ██║██║   ██║██╔══╝       ╚██╗ ██╔╝██║██╔══██╗██╔══╝
+██║  ██║╚██████╔╝╚██████╔╝╚██████╔╝███████╗      ╚████╔╝ ██║██████╔╝███████╗
+╚═╝  ╚═╝ ╚═════╝  ╚═════╝  ╚═════╝ ╚══════╝       ╚═══╝  ╚═╝╚═════╝ ╚══════╝
+
+
 # 🎮 The Ultimate Genre-Switching Roguelite
 
 > **"What if we threw EVERY genre at an AI agent and demanded it make a game with TDD?"**
@@ -244,8 +252,8 @@ Despite chaotic dev process:
 ├── game_architecture.py       # NEW: Scalable genre system
 ├── sprites.py                 # Custom sprite generation
 ├── test_space_invaders.py     # 89+ unit tests
-├── test_gameplay.py           # Integration tests
-├── autoplay_bot_full.py       # AI playtester
+├── tests/                     # All test files
+├── bots/                      # AI playtesting bots
 │
 ├── tasks/                     # Agent task files
 │   ├── task_1_1_difficulty_scaling.md
@@ -299,15 +307,8 @@ pytest test_space_invaders.py -v  # Confirm still passing
 ### Run Automated Playtester
 
 ```bash
-# AI bot plays the game for you
-python autoplay_bot_full.py --time 600
-
-# Bot features:
-# - Never dies (god mode)
-# - Buys all upgrades
-# - Romances all shopkeepers
-# - Tests all 3 genres
-# - Reports bugs automatically
+# Run bot stress test
+python bots/autoplay_bot_full.py --time 900
 ```
 
 ---

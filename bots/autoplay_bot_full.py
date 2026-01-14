@@ -1,5 +1,11 @@
 """Enhanced Autoplay Bot - Full feature coverage with shopkeeper rotation"""
 
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import arcade
 import random
 import time

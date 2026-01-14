@@ -4,10 +4,15 @@ Enhanced Autoplay Bot with Comprehensive Logging
 Tracks progress through all sections and loops, then quits after 3 loops
 """
 
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import arcade
 import random
 import time
-import sys
 from datetime import datetime
 
 try:

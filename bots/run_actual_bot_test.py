@@ -7,6 +7,10 @@ Tests the actual game.py implementation, not just the logic
 import sys
 import os
 from datetime import datetime
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Set headless mode for arcade
 os.environ["SDL_VIDEODRIVER"] = "dummy"

@@ -4,6 +4,12 @@ Headless Bot Simulation - No Arcade Required
 Simulates game progression through all sections and logs everything
 """
 
+import sys
+from pathlib import Path
+
+# Add parent directory to path for imports
+sys.path.insert(0, str(Path(__file__).parent.parent))
+
 import time
 from datetime import datetime
 from space_invaders import (
