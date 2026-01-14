@@ -1062,6 +1062,15 @@ class TestWaveProgression:
         assert get_sector_mode(2) == "sidescroll"
         assert get_sector_mode(3) == "jrpg"
 
+    def test_should_determine_wave_0_is_invaders(self):
+        from space_invaders import get_next_wave_content
+
+        content = get_next_wave_content(wave_number=0)
+        assert content["type"] == "invaders", (
+            "Wave 0 should be regular invaders, not boss"
+        )
+        assert content["mode"] == "invaders"
+
     def test_should_determine_wave_1_is_invaders(self):
         from space_invaders import get_next_wave_content
 

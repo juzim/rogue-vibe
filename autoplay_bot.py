@@ -19,17 +19,19 @@ from game import (
 class AutoPlayBot(SpaceInvadersGame):
     """AI-controlled version of the game for debugging"""
 
-    def __init__(self, debug_mode=True, max_duration=300):
+    def __init__(self, debug_mode=True, max_duration=300, cheat_mode=False):
         """
         Initialize the autoplay bot
 
         Args:
             debug_mode: Show debug overlay
             max_duration: Max seconds to run (0 = unlimited)
+            cheat_mode: Instantly clear waves (for fast testing)
         """
         super().__init__()
         self.debug_mode = debug_mode
         self.max_duration = max_duration
+        self.cheat_mode = cheat_mode
         self.start_time = time.time()
 
         # Bot state
@@ -141,6 +143,12 @@ class AutoPlayBot(SpaceInvadersGame):
 
     def bot_play_invaders(self):
         """AI for regular invader mode"""
+        # Cheat mode: instantly clear wave
+        if self.cheat_mode:
+            self.aliens = []
+            self.boss = None
+            return
+
         # Detect nearby enemy bullets for dodging
         enemy_bullets = [b for b in self.bullets if b.get("enemy", False)]
         player_x = self.player["x"]
@@ -203,6 +211,13 @@ class AutoPlayBot(SpaceInvadersGame):
 
     def bot_play_sidescroll(self):
         """AI for sidescroll mode"""
+        # Cheat mode: instantly complete sidescroll
+        if self.cheat_mode:
+            self.sidescroll_enemies = []
+            self.sidescroll_boss = None
+            self.sidescroll_duration = 601  # Trigger end
+            return
+
         player_x = self.player["x"]
         player_y = self.player["y"]
 
@@ -266,6 +281,13 @@ class AutoPlayBot(SpaceInvadersGame):
 
     def bot_play_jrpg(self):
         """AI for JRPG combat mode"""
+        # Cheat mode: instantly win JRPG battle
+        if self.cheat_mode and self.jrpg_battle:
+            self.jrpg_battle["enemies"] = []
+            if "boss" in self.jrpg_battle:
+                self.jrpg_battle["boss"]["hp"] = 0
+            return
+
         # Auto-attack strongest enemy
         if not self.jrpg_in_target_select:
             # Press enter on Attack option
@@ -482,12 +504,18 @@ def main():
         "--time", type=int, default=60, help="Max runtime in seconds (0 = unlimited)"
     )
     parser.add_argument("--no-debug", action="store_true", help="Disable debug overlay")
+    parser.add_argument(
+        "--cheat", action="store_true", help="Enable cheat mode (instant wave clear)"
+    )
     args = parser.parse_args()
 
     bot = AutoPlayBot(
         debug_mode=not args.no_debug,
         max_duration=args.time,
+        cheat_mode=args.cheat,
     )
+    if args.cheat:
+        print("🎮 CHEAT MODE ENABLED - Waves will clear instantly!")
     arcade.run()
 
 

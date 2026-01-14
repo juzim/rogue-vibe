@@ -994,8 +994,8 @@ def get_next_wave_content(wave_number):
     """Determine what content to spawn for a given wave number
 
     Structure per sector:
-    - Wave 1-2: Regular mode content
-    - Wave 3: Boss in that mode
+    - Waves 1-2, 4-5, 7-8: Regular mode content
+    - Waves 3, 6, 9: Boss in that mode
     Then repeat for next sector
     """
     if wave_number > 9:
@@ -1004,8 +1004,8 @@ def get_next_wave_content(wave_number):
     sector = get_sector_from_wave(wave_number)
     mode = get_sector_mode(sector)
 
-    # Every 3rd wave is a boss in that sector's mode
-    if wave_number % 3 == 0:
+    # Waves 3, 6, 9 are boss waves (but not wave 0)
+    if wave_number > 0 and wave_number % 3 == 0:
         return {"type": "boss", "mode": mode}
     else:
         return {"type": mode, "mode": mode}

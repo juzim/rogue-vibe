@@ -109,7 +109,7 @@ from space_invaders import (
 # Game constants
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
-SCREEN_TITLE = "Space Invaders"
+SCREEN_TITLE = "Rogue-Vibe"
 
 # Game states
 START = "start"
@@ -137,6 +137,7 @@ class SpaceInvadersGame(arcade.Window):
         # Game state - start at START screen
         self.game_state = START
         self.game_over_message = ""
+        self.start_screen_frame = 0  # For pulsing animation
 
         # Initialize placeholder values (will be set in start_new_run)
         self.player = {"x": 400, "y": 50, "lives": 3, "powerups": {}, "coins": 0}
@@ -247,6 +248,9 @@ class SpaceInvadersGame(arcade.Window):
         self.game_state = SHOP
         self.shop_selected_index = 0
 
+        # Clear all bullets during transition
+        self.bullets = []
+
         # Reset combo when entering shop
         self.combo = reset_combo(self.combo)
 
@@ -283,6 +287,10 @@ class SpaceInvadersGame(arcade.Window):
     def enter_game_over(self):
         """Transition to game over state"""
         import random
+
+        # Reset player position and rotation (important for sidescroller)
+        self.player["y"] = 50
+        self.player_sprite.angle = 0
 
         # Random "git gud" messages
         messages = [
@@ -323,6 +331,9 @@ class SpaceInvadersGame(arcade.Window):
         self.sidescroll_enemies = []
         self.sidescroll_obstacles = []  # Environmental hazards
 
+        # Clear all bullets during transition
+        self.bullets = []
+
         # Reset combo when entering sidescroll
         self.combo = reset_combo(self.combo)
 
@@ -351,9 +362,13 @@ class SpaceInvadersGame(arcade.Window):
     def enter_jrpg(self):
         """Enter JRPG combat mode"""
         self.game_state = JRPG
+        self.jrpg_menu_index = 0
+        self.jrpg_target_index = 0
+        self.jrpg_in_target_select = False
+        self.jrpg_battle_message = ""
 
-        # Reset combo when entering JRPG
-        self.combo = reset_combo(self.combo)
+        # Clear all bullets during transition
+        self.bullets = []
 
         # Check if this is a boss wave (wave 9)
         if self.waves == 9:
@@ -724,10 +739,21 @@ class SpaceInvadersGame(arcade.Window):
                 if content["type"] == "complete":
                     self.enter_victory()
                     return
-                elif content["type"] == "boss" and content["mode"] == "invaders":
-                    # Top-down boss
-                    self.boss = create_boss()
-                    self.boss = assign_boss_traits(self.boss)
+                elif content["type"] == "boss":
+                    # Boss fight - check which mode
+                    mode = content.get("mode", "invaders")
+                    if mode == "sidescroll":
+                        # Sidescroll boss (wave 6)
+                        self.enter_sidescroll()
+                        return
+                    elif mode == "jrpg":
+                        # JRPG boss (wave 9)
+                        self.enter_jrpg()
+                        return
+                    else:
+                        # Top-down invaders boss (wave 3)
+                        self.boss = create_boss()
+                        self.boss = assign_boss_traits(self.boss)
                 elif content["type"] == "sidescroll":
                     self.enter_sidescroll()
                     return
@@ -1598,83 +1624,160 @@ class SpaceInvadersGame(arcade.Window):
 
     def draw_start_screen(self):
         """Render the start screen"""
-        # Title
+        self.start_screen_frame += 1
+        import math
+
+        # Title with shadow effect
         arcade.draw_text(
-            "SPACE INVADERS",
+            "ROGUE-VIBE",
+            SCREEN_WIDTH // 2 + 2,
+            SCREEN_HEIGHT - 80 - 2,
+            (0, 0, 0),  # Shadow
+            54,
+            anchor_x="center",
+            bold=True,
+        )
+        arcade.draw_text(
+            "ROGUE-VIBE",
             SCREEN_WIDTH // 2,
-            SCREEN_HEIGHT - 150,
+            SCREEN_HEIGHT - 80,
             arcade.color.CYAN,
-            60,
+            54,
             anchor_x="center",
             bold=True,
         )
 
         # Subtitle
         arcade.draw_text(
-            "🛍️ With Shop & Romance System 💖",
+            "🎮 Genre-Switching Roguelite 🎮",
             SCREEN_WIDTH // 2,
-            SCREEN_HEIGHT - 220,
+            SCREEN_HEIGHT - 130,
             arcade.color.MAGENTA,
-            20,
+            18,
             anchor_x="center",
         )
 
-        # Instructions
-        instructions = [
-            "HOW TO PLAY:",
-            "",
-            "← → : Move ship",
-            "SPACE : Shoot",
-            "",
-            "ENEMIES:",
-            "🔴 Red: Basic alien (damages)",
-            "🟣 Purple: Control inverter (no damage!)",
-            "🟠 Orange: Tank (2 bullets, high HP)",
-            "🔵 Blue: Bouncer (angled bouncing bullets)",
-            "",
-            "SURVIVE, EARN COINS, BUY UPGRADES!",
-            "Romance shopkeepers for bonuses! 💕",
-        ]
+        # Divider line
+        arcade.draw_line(
+            150,
+            SCREEN_HEIGHT - 155,
+            650,
+            SCREEN_HEIGHT - 155,
+            arcade.color.DARK_GRAY,
+            2,
+        )
 
-        y = 350
-        for line in instructions:
-            color = (
-                arcade.color.YELLOW
-                if ":" in line and line != ":"
-                else arcade.color.WHITE
-            )
-            size = 16 if ":" in line else 14
-            arcade.draw_text(
-                line,
-                SCREEN_WIDTH // 2,
-                y,
-                color,
-                size,
-                anchor_x="center",
-                bold=":" in line,
-            )
-            y -= 25
-
-        # Start prompt
+        # Description
+        y = SCREEN_HEIGHT - 190
         arcade.draw_text(
-            "Press ENTER to Start",
+            "Built 100% with AI pair programming using strict TDD.",
             SCREEN_WIDTH // 2,
-            60,
-            arcade.color.GREEN,
-            24,
+            y,
+            arcade.color.LIGHT_GRAY,
+            12,
+            anchor_x="center",
+        )
+
+        y -= 25
+        arcade.draw_text(
+            "Proof-of-concept for AI-augmented software craftsmanship.",
+            SCREEN_WIDTH // 2,
+            y,
+            arcade.color.LIGHT_GRAY,
+            12,
+            anchor_x="center",
+        )
+
+        y -= 40
+        arcade.draw_text(
+            "Loop through unexpected genres. Romance shopkeepers.",
+            SCREEN_WIDTH // 2,
+            y,
+            arcade.color.YELLOW,
+            14,
             anchor_x="center",
             bold=True,
         )
 
-        # Your stats
+        y -= 30
+        arcade.draw_text(
+            "Infinite loops. Infinite possibilities.",
+            SCREEN_WIDTH // 2,
+            y,
+            arcade.color.MAGENTA,
+            14,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Controls section
+        y -= 35
+        arcade.draw_text(
+            "CONTROLS",
+            SCREEN_WIDTH // 2,
+            y,
+            arcade.color.ORANGE,
+            14,
+            anchor_x="center",
+            bold=True,
+        )
+
+        y -= 28
+        controls = [
+            "Arrow Keys: Move  •  Space: Shoot",
+            "Shop: Buy upgrades & romance shopkeepers 💕",
+        ]
+        for control in controls:
+            arcade.draw_text(
+                control,
+                SCREEN_WIDTH // 2,
+                y,
+                arcade.color.LIGHT_GRAY,
+                12,
+                anchor_x="center",
+            )
+            y -= 24
+
+        # Player stats box
         total_coins = self.player_data["total_coins"]
         extra_lives = self.player_data["permanent_upgrades"].get("extra_lives", 0)
+        highest_wave = self.player_data["stats"].get("highest_wave", 0)
+
+        stats_y = 110
+        # Background box (left, bottom, width, height)
+        arcade.draw_lbwh_rectangle_outline(
+            (SCREEN_WIDTH - 520) // 2, stats_y - 27, 520, 55, arcade.color.CYAN, 2
+        )
+
         arcade.draw_text(
-            f"Total Coins: {total_coins} 💰 | Starting Lives: {3 + extra_lives} ❤️",
+            f"💰 {total_coins} Coins  |  ❤️ {3 + extra_lives} Lives  |  🏆 Best Wave: {highest_wave}",
             SCREEN_WIDTH // 2,
-            20,
+            stats_y,
             arcade.color.GOLD,
-            14,
+            13,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Start prompt with pulsing effect
+        pulse = int(127 + 128 * abs(math.sin(self.start_screen_frame / 30)))
+        arcade.draw_text(
+            "▶ PRESS ENTER TO START ◀",
+            SCREEN_WIDTH // 2,
+            45,
+            (pulse, 255, pulse),
+            20,
+            anchor_x="center",
+            bold=True,
+        )
+
+        # Version/credit
+        arcade.draw_text(
+            "Built with Claude + OpenCode | codecentric",
+            SCREEN_WIDTH // 2,
+            12,
+            (100, 100, 100),
+            9,
             anchor_x="center",
         )
 
