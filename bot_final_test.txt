@@ -1,0 +1,2 @@
+/home/julian/dev/ai_game_test/.venv/lib/python3.12/site-packages/arcade/exceptions.py:138: PerformanceWarning: draw_text is an extremely slow function for displaying text. Consider using Text objects instead.
+  warnings.warn(message, warning_type)

@@ -1,8 +1,8 @@
 {
-  "total_coins": 30,
-  "lifetime_coins_spent": 158,
+  "total_coins": 49,
+  "lifetime_coins_spent": 287,
   "permanent_upgrades": {
-    "extra_lives": 3,
+    "extra_lives": 4,
     "starting_spread": 2,
     "starting_speed": 2,
     "starting_count": 2,
@@ -21,13 +21,14 @@
     "time_lord": 0,
     "ultimate_weapon": false,
     "cosmic_armor": false,
-    "shopkeeper_blessing": null
+    "shopkeeper_blessing": null,
+    "tip_jar": 3
   },
   "shopkeeper_relationships": {
     "zara": {
-      "hearts": 2,
+      "hearts": 4,
       "romanced": false,
-      "coins_spent": 47
+      "coins_spent": 81
     },
     "blorp": {
       "hearts": 0,
@@ -37,12 +38,12 @@
     "gleep": {
       "hearts": 5,
       "romanced": false,
-      "coins_spent": 111
+      "coins_spent": 161
     },
     "xylara": {
-      "hearts": 0,
+      "hearts": 2,
       "romanced": false,
-      "coins_spent": 0
+      "coins_spent": 45
     },
     "boltz": {
       "hearts": 0,
@@ -54,7 +55,7 @@
     "total_runs": 0,
     "highest_wave": 13,
     "total_kills": 0,
-    "bosses_defeated": 18,
+    "bosses_defeated": 35,
     "deaths": 2
   }
 }

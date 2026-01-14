@@ -34,9 +34,12 @@ class AutoPlayBot(SpaceInvadersGame):
 
         # Bot state
         self.bot_action_counter = 0
+        self.bot_state_timer = 0  # Timer for current state
         self.bot_target_x = 400
         self.bot_dodge_mode = False
         self.bot_dodge_timer = 0
+        self.bot_previous_state = None
+        self.bot_previous_wave = 0
 
         # Statistics
         self.stats = {
@@ -69,6 +72,7 @@ class AutoPlayBot(SpaceInvadersGame):
         """Update with bot AI logic"""
         self.stats["frames"] += 1
         self.stats["time_survived"] = time.time() - self.start_time
+        self.bot_action_counter += 1
 
         # Check max duration
         if self.max_duration > 0 and self.stats["time_survived"] > self.max_duration:
@@ -77,14 +81,21 @@ class AutoPlayBot(SpaceInvadersGame):
             self.close()
             return
 
-        # Track state changes
+        # Track state changes and reset state timer
         current_state = self.game_state
-        if (
-            len(self.stats["state_changes"]) == 0
-            or self.stats["state_changes"][-1] != current_state
-        ):
+        if current_state != self.bot_previous_state:
             self.stats["state_changes"].append(current_state)
-            print(f"🎮 State: {current_state}")
+            print(f"🎮 State: {current_state} (Wave {self.waves})")
+            self.bot_state_timer = 0
+            self.bot_previous_state = current_state
+        else:
+            self.bot_state_timer += 1
+
+        # Track wave completion
+        if self.waves > self.bot_previous_wave:
+            self.stats["waves_completed"] = self.waves
+            self.bot_previous_wave = self.waves
+            print(f"🎯 Wave {self.waves} started!")
 
         # Handle different game states with bot AI
         if self.game_state == START:
@@ -113,23 +124,23 @@ class AutoPlayBot(SpaceInvadersGame):
             self.enter_shop()
 
         elif self.game_state == VICTORY:
-            print("🎉 VICTORY! Bot beat the game!")
-            self.print_stats()
-            self.close()
+            # Go to shop to spend coins, then continue looping
+            if self.bot_state_timer < 60:
+                # Wait 1 second at victory screen
+                pass
+            elif self.bot_state_timer == 60:
+                print("🎉 VICTORY! Loop complete! Going to shop...")
+                from space_invaders import save_player_data
+
+                save_player_data(self.player_data)
+                self.enter_shop()
             return
 
         # Call parent update
         super().on_update(delta_time)
 
-        # Track stats
-        prev_wave = self.waves
-        if self.waves > prev_wave:
-            self.stats["waves_completed"] += 1
-
     def bot_play_invaders(self):
         """AI for regular invader mode"""
-        self.bot_action_counter += 1
-
         # Detect nearby enemy bullets for dodging
         enemy_bullets = [b for b in self.bullets if b.get("enemy", False)]
         player_x = self.player["x"]
@@ -192,7 +203,6 @@ class AutoPlayBot(SpaceInvadersGame):
 
     def bot_play_sidescroll(self):
         """AI for sidescroll mode"""
-        self.bot_action_counter += 1
         player_x = self.player["x"]
         player_y = self.player["y"]
 
@@ -261,7 +271,7 @@ class AutoPlayBot(SpaceInvadersGame):
             # Press enter on Attack option
             self.jrpg_menu_index = 0
             # Simulate ENTER press by directly calling attack
-            if self.jrpg_battle and self.bot_action_counter % 60 == 0:  # Every second
+            if self.jrpg_battle and self.bot_state_timer % 60 == 0:  # Every second
                 from space_invaders import jrpg_player_attack, jrpg_enemy_turn
 
                 # Find enemy with most HP
@@ -278,7 +288,7 @@ class AutoPlayBot(SpaceInvadersGame):
 
     def bot_shop(self):
         """AI for shop - buy cheapest affordable item"""
-        if self.bot_action_counter % 60 == 0:  # Try every second
+        if self.bot_state_timer % 60 == 0:  # Try every second
             # Try to buy something
             if self.shop_items_list:
                 from space_invaders import can_purchase_upgrade
@@ -308,16 +318,30 @@ class AutoPlayBot(SpaceInvadersGame):
                             )
                         break
 
-            # After shopping, continue playing
-            if self.bot_action_counter > 120:  # Give 2 seconds in shop
-                from space_invaders import save_player_data
+        # After shopping, continue playing by pressing R key
+        if self.bot_state_timer > 120:  # Give 2 seconds in shop
+            from space_invaders import (
+                save_player_data,
+                create_alien_grid,
+                create_combo_state,
+            )
 
-                save_player_data(self.player_data)
-                self.game_state = PLAYING
+            print("🎮 Bot exiting shop, continuing to next loop...")
+            save_player_data(self.player_data)
+            # Restart at wave 1 (simulating R key press)
+            self.waves = 1  # Set to wave 1 since we're spawning wave 1 aliens
+            self.game_state = PLAYING
+            # Spawn first wave of new loop
+            self.aliens = create_alien_grid(wave=1)
+            self.bullets = []
+            self.powerups = []
+            self.boss = None
+            self.combo = create_combo_state()
+            print(f"🔄 Starting new loop at wave {self.waves}")
 
     def bot_dating(self):
         """AI for dating - always accept romance"""
-        if self.bot_action_counter % 30 == 0:
+        if self.bot_state_timer % 30 == 0:
             # Pick first date option and confirm
             self.dating_selected_index = 0
 
@@ -408,11 +432,19 @@ class AutoPlayBot(SpaceInvadersGame):
             f"Total Time: {self.stats['time_survived']:.1f}s ({self.stats['frames']} frames)"
         )
         print(f"Deaths: {self.stats['deaths']}")
-        print(f"Waves Completed: {self.stats['waves_completed']}")
+        print(f"Highest Wave Reached: {self.stats['waves_completed']}")
         print(f"Shots Fired: {self.stats['shots_fired']}")
         print(f"Final Score: {self.score}")
-        print(f"Final Wave: {self.waves}")
+        print(f"Current Wave: {self.waves}")
+        print(f"Total Coins: {self.player_data['total_coins']}")
+        print(f"Session Coins: {self.player.get('coins', 0)}")
         print(f"\nState Journey: {' → '.join(self.stats['state_changes'])}")
+
+        # Count state transitions
+        shop_visits = self.stats["state_changes"].count("shop")
+        print(f"Shop Visits: {shop_visits}")
+        print(f"Loops Completed: {shop_visits}")  # Each shop visit = 1 loop complete
+
         if self.stats["bugs_found"]:
             print(f"\n🐛 Bugs Found: {len(self.stats['bugs_found'])}")
             for bug in self.stats["bugs_found"]:

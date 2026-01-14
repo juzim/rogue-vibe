@@ -1,61 +1,51 @@
-/home/julian/dev/ai_game_test/.venv/lib/python3.12/site-packages/arcade/exceptions.py:138: PerformanceWarning: draw_text is an extremely slow function for displaying text. Consider using Text objects instead.
-  warnings.warn(message, warning_type)
-🖥️ Fullscreen mode enabled! Press F to toggle, ESC to exit.
-😇 God mode auto-enabled! (999 lives)
-💥 Damage multiplier: 50x (bosses die faster!)
 
 ======================================================================
-🤖 FULL FEATURE BOT STARTED
+🤖 AUTOPLAY BOT STARTED
 ======================================================================
 Debug Mode: True
-God Mode: True
-Damage Multiplier: 50x
-Max Duration: 240s (0 = unlimited)
-Shopkeeper Rotation: zara → blorp → gleep → xylara → boltz
-
-Goal: Complete all 6 waves, buy all upgrades, romance all shopkeepers
+Max Duration: 120s (0 = unlimited)
 
 Controls:
-  [ESC] - Stop bot and show statistics
+  [ESC] - Stop bot and quit
+  [P] - Pause/unpause
+  [G] - Toggle god mode
   [W] - Skip to next wave
 ======================================================================
 
-🎮 State Change: PLAYING
-   💥 Cheat: Destroying 19 aliens!
-✅ Wave 0 → Wave 1
-   💥 Cheat: Destroying 14 aliens!
-✅ Wave 1 → Wave 2
-   💥 Cheat: Destroying boss!
+🎮 State: playing (Wave 0)
+🎯 Wave 1 started!
+🎯 Wave 2 started!
+🎯 Wave 3 started!
+🎮 State: shop (Wave 3)
+🎮 Bot exiting shop, continuing to next loop...
+🔄 Starting new loop at wave 1
+🎮 State: playing (Wave 1)
+🎮 State: shop (Wave 3)
+🛍️ Bot bought: Tip Jar for 45 coins
+🎮 Bot exiting shop, continuing to next loop...
+🔄 Starting new loop at wave 1
+🎮 State: playing (Wave 1)
+🎮 State: shop (Wave 3)
+🎮 Bot exiting shop, continuing to next loop...
+🔄 Starting new loop at wave 1
+🎮 State: playing (Wave 1)
 
-🛑 Bot stopped by user
+⏰ Max duration reached (120s)
 
 ======================================================================
-🤖 FULL FEATURE BOT STATISTICS
+🤖 AUTOPLAY BOT STATISTICS
 ======================================================================
-Total Time: 10.6s (530 frames)
+Total Time: 120.0s (6388 frames)
 Deaths: 0
-Final Wave: 2
-Final Score: 166
-Final Coins: 58593
+Highest Wave Reached: 3
+Shots Fired: 1
+Final Score: 4437
+Current Wave: 1
+Total Coins: 11
+Session Coins: 39
 
-SHOP & ROMANCE:
-  Shop Visits: 0
-  Items Purchased: 0
-  Total Spent: 0 coins
-  Romances Unlocked: 0/5
-
-FEATURE COVERAGE:
-  Sidescroll Reached: ❌ NO
-  JRPG Reached: ❌ NO
-  Victory Reached: ❌ NO
-
-State Journey: playing
-
-SHOPKEEPER RELATIONSHIPS:
-     zara     - 0/5 hearts (0 coins spent)
-     blorp    - 0/5 hearts (0 coins spent)
-  💕 gleep    - 5/5 hearts (1953 coins spent)
-     xylara   - 0/5 hearts (0 coins spent)
-     boltz    - 0/5 hearts (0 coins spent)
+State Journey: playing → shop → playing → shop → playing → shop → playing
+Shop Visits: 3
+Loops Completed: 3
 ======================================================================
 

@@ -1,0 +1,65 @@
+name: Bot Stress Test
+
+on:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      duration:
+        description: 'Test duration in seconds'
+        required: false
+        default: '300'
+
+jobs:
+  stress-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+
+    - name: Install uv
+      uses: astral-sh/setup-uv@v4
+      with:
+        enable-cache: true
+
+    - name: Install dependencies
+      run: |
+        uv sync
+
+    - name: Run bot stress test
+      run: |
+        DURATION=${{ github.event.inputs.duration || '300' }}
+        echo "Running bot for ${DURATION} seconds..."
+        timeout $((DURATION + 10)) uv run python autoplay_bot.py --time ${DURATION} --no-debug 2>&1 | tee bot_stress_test.log || true
+
+    - name: Check for crashes
+      run: |
+        if grep -q "Traceback" bot_stress_test.log; then
+          echo "❌ Bot crashed during stress test"
+          grep -A 10 "Traceback" bot_stress_test.log
+          exit 1
+        else
+          echo "✅ Bot completed stress test without crashes"
+        fi
+
+    - name: Extract stats
+      run: |
+        echo "## Bot Stress Test Results" >> $GITHUB_STEP_SUMMARY
+        echo '```' >> $GITHUB_STEP_SUMMARY
+        grep -A 15 "AUTOPLAY BOT STATISTICS" bot_stress_test.log || echo "Stats not found" >> $GITHUB_STEP_SUMMARY
+        echo '```' >> $GITHUB_STEP_SUMMARY
+
+    - name: Upload bot log
+      uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: bot-stress-test-log
+        path: bot_stress_test.log
+        retention-days: 7

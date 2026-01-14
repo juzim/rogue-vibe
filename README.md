@@ -6,6 +6,88 @@ This happened. And it's GLORIOUS.
 
 ---
 
+## 🚀 Project Context
+
+**Built at:** [codecentric](https://codecentric.de) - Innovation Leaders in AI-Powered Development  
+**Event:** AI Powered Working - Exploring the Future of AI-Augmented Software Development  
+**Tech Stack:** [Claude Sonnet 4.5](https://www.anthropic.com/claude) + [OpenCode](https://opencode.ai) AI Coding Agent  
+**Approach:** 100% AI-Assisted Development using Test-Driven Development (TDD)
+
+This game is a **live demonstration** of:
+- 🤖 **AI-First Development** - Built entirely through Claude + OpenCode pair programming
+- 🎯 **Software Craftsmanship** - TDD, Clean Code, and rigorous quality standards
+- 🧠 **Augmented Intelligence** - Human creativity + AI execution = Rapid innovation
+- 🔥 **Vibecoding Philosophy** - "Try weird ideas immediately, keep what's fun"
+- 🛠️ **Modern AI Tooling** - Leveraging state-of-the-art LLM and autonomous coding agent
+
+**The Experiment:** Can Claude Sonnet 4.5 working through OpenCode build a complex, multi-genre game following strict TDD principles? Can it refactor fearlessly? Can it handle scope creep while maintaining quality?
+
+**The Answer:** You're looking at it. 🎪
+
+### Why This Matters
+
+This isn't just a game - it's **proof of concept** for:
+- AI agents as effective pair programmers for complex projects
+- TDD as a forcing function for AI to write better code
+- Human-AI collaboration on creative, unstructured problems
+- Rapid prototyping without sacrificing code quality
+
+**codecentric's Mission:** Pioneering AI-powered workflows that make developers more productive, creative, and effective. This project showcases what's possible when you combine human vision with AI execution, all while maintaining craftsmanship standards.
+
+---
+
+## 📋 Development Rules & Guidelines
+
+This project follows strict TDD and software craftsmanship principles. The `rules/` folder contains AI agent guidelines that enforce best practices:
+
+### Core Development Principles
+
+**🔴 🟢 🔄 Test-Driven Development ([`rules/tdd.mdc`](rules/tdd.mdc))**
+- RED → GREEN → REFACTOR cycle for all features
+- Test list first (base functionality only)
+- One test at a time (no multiple active tests)
+- "Guessing Game" - predict failures before running tests
+- Baby steps - minimal code to pass each test
+- Mandatory refactoring after green phase
+
+**🎯 Simple Design ([`rules/simple-design.mdc`](rules/simple-design.mdc))**
+- Kent Beck's Four Rules (priority order):
+  1. Tests Pass - highest priority, never compromise
+  2. Reveals Intent - clear, self-documenting code
+  3. No Duplication (DRY) - extract common functionality
+  4. Fewest Elements - minimize complexity
+
+**⚖️ Code Quality Metrics ([`rules/absolute-priority-premise.mdc`](rules/absolute-priority-premise.mdc))**
+- Micah Martin's Absolute Priority Premise (APP)
+- Assigns "mass" to code components (lower = better)
+- Mass values: Constants (1), Bindings (1), Invocations (2), Conditionals (4), Loops (5), Assignments (6)
+- Use during refactoring to guide toward simpler solutions
+- Favor functional approaches over imperative
+
+**🤝 Human-in-the-Loop TDD ([`rules/human-in-the-loop.mdc`](rules/human-in-the-loop.mdc))**
+- End-of-phase confirmation (Red, Green, Refactor)
+- Explicit permission required before proceeding
+- Failed prediction recovery protocol
+- Maintains human agency in development process
+
+**📝 TypeScript Standards ([`rules/typescript-development.mdc`](rules/typescript-development.mdc))**
+- Explicit `.js` file extensions for ESNext modules
+- Vitest for unit testing (not Jest)
+- `.spec.ts` extension for test files (tests are specifications)
+
+### Why These Rules Matter
+
+These aren't just guidelines - they're **enforced disciplines** that:
+- ✅ Enable fearless refactoring with test safety nets
+- ✅ Prevent over-engineering and premature optimization
+- ✅ Create living documentation through tests
+- ✅ Build confidence through explicit predictions
+- ✅ Maintain code simplicity through objective metrics
+
+**Note:** This project was built entirely using these principles. Every feature has tests. Every refactor was measured. Every step was validated.
+
+---
+
 ## 🎯 The Vision
 
 An over-the-top roguelite where you loop through wildly different game genres:

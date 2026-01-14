@@ -1169,10 +1169,9 @@ class SpaceInvadersGame(arcade.Window):
 
                 self.boss = None
 
-                # After boss defeat, go to shop
-                # Wave will increment on next frame when wave complete check runs
+                # After boss defeat, wave will increment on next frame
+                # Shop only appears after loop complete (wave 9) or death
                 save_player_data(self.player_data)
-                self.enter_shop()
 
         # Move coins (renamed from powerups, now only coins)
         new_coins = []

@@ -1,0 +1,47 @@
+/home/julian/dev/ai_game_test/.venv/lib/python3.12/site-packages/arcade/exceptions.py:138: PerformanceWarning: draw_text is an extremely slow function for displaying text. Consider using Text objects instead.
+  warnings.warn(message, warning_type)
+
+======================================================================
+🤖 AUTOPLAY BOT STARTED
+======================================================================
+Debug Mode: True
+Max Duration: 180s (0 = unlimited)
+
+Controls:
+  [ESC] - Stop bot and quit
+  [P] - Pause/unpause
+  [G] - Toggle god mode
+  [W] - Skip to next wave
+======================================================================
+
+🎮 State: playing (Wave 0)
+🎯 Wave 1 started!
+🎯 Wave 2 started!
+🎯 Wave 3 started!
+🎮 State: shop (Wave 3)
+🛍️ Bot bought: Tip Jar for 20 coins
+🛍️ Bot bought: Tip Jar for 30 coins
+🎮 Bot exiting shop, continuing to next wave...
+🎮 State: playing (Wave 0)
+🎮 State: shop (Wave 3)
+🎮 Bot exiting shop, continuing to next wave...
+🎮 State: playing (Wave 0)
+🎮 State: shop (Wave 3)
+🎮 Bot exiting shop, continuing to next wave...
+🎮 State: playing (Wave 0)
+
+⏰ Max duration reached (180s)
+
+======================================================================
+🤖 AUTOPLAY BOT STATISTICS
+======================================================================
+Total Time: 180.0s (9468 frames)
+Deaths: 0
+Waves Completed: 3
+Shots Fired: 1
+Final Score: 7441
+Final Wave: 2
+
+State Journey: playing → shop → playing → shop → playing → shop → playing
+======================================================================
+
