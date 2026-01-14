@@ -106,6 +106,9 @@ from space_invaders import (
     jrpg_boss_special_attack,
 )
 
+# Import GenreHandlerRegistry for extensible genre dispatch
+from game_architecture import GenreHandlerRegistry
+
 # Game constants
 SCREEN_WIDTH = 800
 SCREEN_HEIGHT = 600
@@ -116,6 +119,7 @@ START = "start"
 PLAYING = "playing"
 SIDESCROLL = "sidescroll"
 JRPG = "jrpg"
+MATCH3 = "match3"
 SHOP = "shop"
 DATING = "dating"
 GAME_OVER = "game_over"
@@ -724,6 +728,9 @@ class SpaceInvadersGame(arcade.Window):
                     if content["type"] == "complete":
                         # Loop complete - go to victory/shop
                         self.enter_victory()
+                    else:
+                        # Use GenreHandlerRegistry for extensible dispatch
+                        GenreHandlerRegistry.dispatch(self, content)
                     return
             elif is_jrpg_battle_won(self.jrpg_battle):
                 # Regular battle won - increment wave and determine next content
@@ -739,30 +746,12 @@ class SpaceInvadersGame(arcade.Window):
                 if content["type"] == "complete":
                     self.enter_victory()
                     return
-                elif content["type"] == "boss":
-                    # Boss fight - check which mode
-                    mode = content.get("mode", "invaders")
-                    if mode == "sidescroll":
-                        # Sidescroll boss (wave 6)
-                        self.enter_sidescroll()
+                else:
+                    # Use GenreHandlerRegistry for extensible dispatch
+                    GenreHandlerRegistry.dispatch(self, content)
+                    # Check if we entered a different mode (sidescroll/jrpg/match3)
+                    if self.game_state != PLAYING:
                         return
-                    elif mode == "jrpg":
-                        # JRPG boss (wave 9)
-                        self.enter_jrpg()
-                        return
-                    else:
-                        # Top-down invaders boss (wave 3)
-                        self.boss = create_boss()
-                        self.boss = assign_boss_traits(self.boss)
-                elif content["type"] == "sidescroll":
-                    self.enter_sidescroll()
-                    return
-                elif content["type"] == "jrpg":
-                    self.enter_jrpg()
-                    return
-                elif content["type"] == "invaders":
-                    # Regular invaders
-                    self.aliens = create_alien_grid(self.waves)
             elif is_jrpg_battle_lost(self.jrpg_battle):
                 # Battle lost - player takes damage based on HP lost
                 # Each 33 HP lost = 1 life lost
@@ -1017,30 +1006,9 @@ class SpaceInvadersGame(arcade.Window):
             if content["type"] == "complete":
                 # Game complete - show victory screen
                 self.enter_victory()
-            elif content["type"] == "boss":
-                # Boss fight - check which mode
-                mode = content.get("mode", "invaders")
-                if mode == "sidescroll":
-                    # Sidescroll boss (wave 6)
-                    self.enter_sidescroll()
-                elif mode == "jrpg":
-                    # JRPG boss (wave 9)
-                    self.enter_jrpg()
-                else:
-                    # Top-down invaders boss (wave 3)
-                    self.boss = create_boss()
-                    self.boss = assign_boss_traits(self.boss)
-                    self.boss["action_counter"] = 0
-                    self.boss["direction"] = 1
-            elif content["type"] == "sidescroll":
-                # Enter sidescroll mode
-                self.enter_sidescroll()
-            elif content["type"] == "jrpg":
-                # Enter JRPG mode
-                self.enter_jrpg()
-            elif content["type"] == "invaders":
-                # Regular invaders mode
-                self.aliens = create_alien_grid(self.waves)
+            else:
+                # Use GenreHandlerRegistry for extensible dispatch
+                GenreHandlerRegistry.dispatch(self, content)
 
         # Boss AI and trait behaviors
         if self.boss and is_boss_alive(self.boss):
@@ -2439,6 +2407,14 @@ class SpaceInvadersGame(arcade.Window):
             self.draw_jrpg()
             return
 
+        if self.game_state == MATCH3:
+            # Use Match3Mode to draw
+            from modes.match3_mode import Match3Mode
+
+            mode = Match3Mode()
+            mode.draw(self)
+            return
+
         # PLAYING state rendering
         # Update player sprite position from game state
         self.player_sprite.center_x = self.player["x"]
@@ -2641,6 +2617,11 @@ class SpaceInvadersGame(arcade.Window):
 
     def on_key_press(self, symbol, modifiers):
         """Handle key presses"""
+
+        # Universal ESC key - quit game from any gameplay mode
+        # Note: Mode-specific ESC handling (like Match-3 selection cancel) happens later
+        # Only quit if no mode-specific handler consumes the ESC key
+
         # CHEAT CODES (work in any state except start/game over/victory)
         if self.game_state not in [START, GAME_OVER, VICTORY]:
             # [S] - Jump to Sidescroll mode
@@ -2654,6 +2635,14 @@ class SpaceInvadersGame(arcade.Window):
                 print("🎮 CHEAT: Jumping to JRPG mode!")
                 self.waves = 6  # Set wave to 7 (JRPG wave)
                 self.enter_jrpg()
+                return
+            # [M] - Jump to Match-3 mode (wave 10)
+            elif symbol == arcade.key.M:
+                print("🎮 CHEAT: Jumping to Match-3 mode!")
+                self.waves = 9  # Set wave to 10 (Match-3 wave)
+                # Trigger wave progression to enter match3
+                self.aliens = []
+                self.boss = None
                 return
             # [1] - Jump to Sidescroll Boss (wave 6)
             elif symbol == arcade.key.KEY_1:
@@ -2684,6 +2673,27 @@ class SpaceInvadersGame(arcade.Window):
             elif symbol == arcade.key.C:
                 print("🎮 CHEAT: +100 coins!")
                 self.player["coins"] = self.player.get("coins", 0) + 100
+                return
+            # [N] - Next wave (skip current wave/mode)
+            elif symbol == arcade.key.N:
+                print("🎮 CHEAT: Skipping to next wave!")
+                # Clear current mode content to trigger progression
+                self.aliens = []
+                self.boss = None
+                self.sidescroll_enemies = []
+                self.sidescroll_boss = None
+                if self.game_state == SIDESCROLL:
+                    self.sidescroll_duration = 601  # Trigger end
+                elif self.game_state == JRPG and self.jrpg_battle:
+                    # Force battle won
+                    self.jrpg_battle["enemies"] = []
+                    if "boss" in self.jrpg_battle:
+                        self.jrpg_battle["boss"]["hp"] = 0
+                elif self.game_state == MATCH3:
+                    # Force match-3 completion
+                    self.game_state = PLAYING
+                    self.waves = increment_wave(self.waves)
+                print(f"   → Advancing to wave {self.waves + 1}")
                 return
 
         # Start screen controls
@@ -2788,7 +2798,12 @@ class SpaceInvadersGame(arcade.Window):
                     self.jrpg_battle_message = ""
             else:
                 # In menu selection mode
-                if symbol == arcade.key.UP:
+                if symbol == arcade.key.ESCAPE:
+                    # ESC from menu - quit game
+                    print("👋 Quitting game...")
+                    self.close()
+                    return
+                elif symbol == arcade.key.UP:
                     self.jrpg_menu_index = max(0, self.jrpg_menu_index - 1)
                 elif symbol == arcade.key.DOWN:
                     self.jrpg_menu_index = min(2, self.jrpg_menu_index + 1)
@@ -2832,6 +2847,14 @@ class SpaceInvadersGame(arcade.Window):
                     elif self.jrpg_menu_index == 2:  # Skills
                         self.jrpg_battle_message = "Skills not implemented yet!"
             return
+
+        # Match-3 controls
+        if self.game_state == MATCH3:
+            from modes.match3_mode import Match3Mode
+
+            mode = Match3Mode()
+            mode.on_key_press(self, symbol, modifiers)
+            return  # Match-3 handles all its own keys including ESC
 
         # Shop controls
         if self.game_state == SHOP:

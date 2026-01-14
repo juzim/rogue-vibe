@@ -29,8 +29,12 @@ def test_wave_progression_logic():
         (7, "jrpg", "Regular JRPG wave"),
         (8, "jrpg", "Regular JRPG wave"),
         (9, "jrpg", "JRPG BOSS"),
-        # Wave 10+: Complete
-        (10, "complete", "Loop complete"),
+        # Wave 10-12: Match-3 section
+        (10, "match3", "Regular match3 wave"),
+        (11, "match3", "Regular match3 wave"),
+        (12, "match3", "Match-3 BOSS"),
+        # Wave 13+: Complete
+        (13, "complete", "Loop complete"),
     ]
 
     print("\n📊 Wave-by-Wave Progression:")
@@ -41,7 +45,7 @@ def test_wave_progression_logic():
     for wave, expected_mode, description in expected_progression:
         content = get_next_wave_content(wave)
 
-        if wave <= 9:
+        if wave <= 12:
             sector = get_sector_from_wave(wave)
             sector_mode = get_sector_mode(sector)
         else:
@@ -49,7 +53,7 @@ def test_wave_progression_logic():
             sector_mode = None
 
         # Check if it matches expectations
-        if wave <= 9:
+        if wave <= 12:
             actual_mode = content.get("mode", content.get("type"))
             matches = actual_mode == expected_mode
         else:
@@ -71,7 +75,8 @@ def test_wave_progression_logic():
         print("  - Waves 1-3 should trigger INVADERS mode")
         print("  - Waves 4-6 should trigger SIDESCROLL mode")
         print("  - Waves 7-9 should trigger JRPG mode")
-        print("  - Wave 10+ should trigger VICTORY")
+        print("  - Waves 10-12 should trigger MATCH-3 mode")
+        print("  - Wave 13+ should trigger VICTORY")
     else:
         print("\n❌ TESTS FAILED! Section progression logic has issues!")
 
@@ -97,6 +102,9 @@ def test_section_mode_detection():
         (7, 3, "jrpg"),
         (8, 3, "jrpg"),
         (9, 3, "jrpg"),
+        (10, 4, "match3"),
+        (11, 4, "match3"),
+        (12, 4, "match3"),
     ]
 
     all_passed = True
@@ -137,10 +145,14 @@ def check_game_integration():
         ("JRPG", "✅ Game has JRPG state"),
         ("enter_sidescroll", "✅ Game has enter_sidescroll() method"),
         ("enter_jrpg", "✅ Game has enter_jrpg() method"),
-        ('content["type"] == "sidescroll"', "✅ Game checks for sidescroll content"),
-        ('content["type"] == "jrpg"', "✅ Game checks for jrpg content"),
-        ('mode == "sidescroll"', "✅ Game checks sidescroll mode"),
-        ('mode == "jrpg"', "✅ Game checks jrpg mode"),
+        (
+            "GenreHandlerRegistry.dispatch",
+            "✅ Game uses GenreHandlerRegistry for dispatch",
+        ),
+        (
+            "from game_architecture import GenreHandlerRegistry",
+            "✅ Game imports GenreHandlerRegistry",
+        ),
     ]
 
     all_found = True
@@ -156,7 +168,7 @@ def check_game_integration():
 
     if all_found:
         print("\n✅ Game integration looks CORRECT!")
-        print("The game.py file has all the necessary code to handle all 3 sections.")
+        print("The game.py file has all the necessary code to handle all sections.")
     else:
         print("\n❌ Game integration has MISSING pieces!")
 
@@ -185,10 +197,11 @@ def main():
 
     if test1_pass and test2_pass and test3_pass:
         print("\n✅ ✅ ✅ ALL TESTS PASSED!")
-        print("\nThe game IS designed to progress through all 3 sections:")
+        print("\nThe game IS designed to progress through all 4 sections:")
         print("  1. Space Invaders (waves 1-3)")
         print("  2. Sidescroll Shooter (waves 4-6)")
         print("  3. JRPG Combat (waves 7-9)")
+        print("  4. Match-3 Puzzle (waves 10-12)")
         print("\nThe LOGIC is there. If you're only seeing Space Invaders,")
         print("it might be because:")
         print("  - You're not completing waves (try using cheats)")

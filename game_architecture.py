@@ -144,6 +144,7 @@ class SectionRegistry:
             SectionRegistry.create_invaders_section(),
             SectionRegistry.create_sidescroll_section(),
             SectionRegistry.create_jrpg_section(),
+            SectionRegistry.create_match3_section(),
             # ADD MORE SECTIONS HERE - examples:
             # SectionRegistry.create_tower_defense_section(),
             # SectionRegistry.create_bullet_hell_section(),
@@ -222,6 +223,32 @@ class SectionRegistry:
                 "jrpg_defense_up",
                 "jrpg_critical_chance",
                 "jrpg_revive",
+            ],
+        )
+
+    @staticmethod
+    def create_match3_section() -> SectionConfig:
+        """Match-3 Puzzle - Match gems to damage enemies"""
+        return SectionConfig(
+            section_id="match3",
+            name="Sector 4: Crystal Mines",
+            genre="match3",
+            levels=[
+                LevelConfig(genre="match3", difficulty_base=1.0, enemy_count_base=1),
+            ],
+            boss=BossConfig(
+                genre="match3",
+                health_base=200,
+                special_mechanics={
+                    "special_moves": ["Gem Shuffle", "Board Lock", "Cascade Block"]
+                },
+            ),
+            shop_items=[
+                "match3_extra_moves",
+                "match3_bomb_gem",
+                "match3_color_remove",
+                "match3_score_multiplier",
+                "match3_extra_life",
             ],
         )
 
@@ -536,6 +563,161 @@ class GameFlowController:
             "show_shop": True,
             "reset_to_section_start": True,
         }
+
+
+# ============================================================================
+# GENRE HANDLER REGISTRY (Extensibility Pattern)
+# ============================================================================
+
+
+class GenreHandler:
+    """Base class for genre-specific handlers
+
+    Each handler knows how to:
+    1. Determine if it should activate based on wave content
+    2. Enter its gameplay mode (calls the appropriate enter_X method)
+    """
+
+    def __init__(self, genre: str):
+        self.genre = genre
+
+    def should_enter(self, game_state: Dict) -> bool:
+        """Determine if this handler should activate
+
+        Args:
+            game_state: Dict with 'content' (from get_next_wave_content)
+
+        Returns:
+            True if this handler should enter its mode
+        """
+        content = game_state.get("content", {})
+        mode = content.get("mode", "")
+        return mode == self.genre
+
+    def enter_mode(self, game_instance):
+        """Enter this genre's gameplay mode
+
+        Args:
+            game_instance: The Game instance to modify
+
+        This method should call the appropriate enter_X() method
+        """
+        raise NotImplementedError(f"enter_mode not implemented for {self.genre}")
+
+
+class InvadersHandler(GenreHandler):
+    """Handler for Space Invaders mode"""
+
+    def __init__(self):
+        super().__init__("invaders")
+
+    def enter_mode(self, game_instance):
+        """Enter invaders mode - spawn aliens or boss"""
+        content = game_instance._current_content
+
+        if content.get("type") == "boss":
+            # Spawn invaders boss
+            from space_invaders import create_boss, assign_boss_traits
+
+            game_instance.boss = create_boss()
+            game_instance.boss = assign_boss_traits(game_instance.boss)
+            game_instance.boss["action_counter"] = 0
+            game_instance.boss["direction"] = 1
+        else:
+            # Regular invaders wave
+            from space_invaders import create_alien_grid
+
+            game_instance.aliens = create_alien_grid(game_instance.waves)
+
+
+class SidescrollHandler(GenreHandler):
+    """Handler for Sidescroll Shooter mode"""
+
+    def __init__(self):
+        super().__init__("sidescroll")
+
+    def enter_mode(self, game_instance):
+        """Enter sidescroll mode"""
+        game_instance.enter_sidescroll()
+
+
+class JRPGHandler(GenreHandler):
+    """Handler for JRPG Combat mode"""
+
+    def __init__(self):
+        super().__init__("jrpg")
+
+    def enter_mode(self, game_instance):
+        """Enter JRPG mode"""
+        game_instance.enter_jrpg()
+
+
+class Match3Handler(GenreHandler):
+    """Handler for Match-3 Puzzle mode"""
+
+    def __init__(self):
+        super().__init__("match3")
+
+    def enter_mode(self, game_instance):
+        """Enter Match-3 mode"""
+        # Use the modular match3_mode
+        from modes.match3_mode import Match3Mode
+
+        mode = Match3Mode()
+        mode.enter(game_instance, game_instance._current_content)
+
+
+class GenreHandlerRegistry:
+    """Registry of all genre handlers
+
+    Adding a new genre requires:
+    1. Create handler class inheriting from GenreHandler
+    2. Register it in _handlers dict below
+    3. That's it! No game.py changes needed.
+    """
+
+    _handlers = {
+        "invaders": InvadersHandler(),
+        "sidescroll": SidescrollHandler(),
+        "jrpg": JRPGHandler(),
+        "match3": Match3Handler(),
+        # ADD NEW HANDLERS HERE:
+        # "tower_defense": TowerDefenseHandler(),
+        # "bullet_hell": BulletHellHandler(),
+    }
+
+    @classmethod
+    def get_handler(cls, genre: str) -> Optional[GenreHandler]:
+        """Get handler for a specific genre"""
+        return cls._handlers.get(genre)
+
+    @classmethod
+    def dispatch(cls, game_instance, content: Dict):
+        """Automatically dispatch to correct genre handler
+
+        This is the KEY method that replaces if/elif chains!
+
+        Args:
+            game_instance: The Game instance
+            content: Wave content from get_next_wave_content()
+        """
+        # Store content for handlers to access
+        game_instance._current_content = content
+
+        # Get the mode from content
+        mode = content.get("mode")
+
+        if not mode:
+            return
+
+        # Get handler for this genre
+        handler = cls.get_handler(mode)
+
+        if handler:
+            # Dispatch to handler
+            handler.enter_mode(game_instance)
+        else:
+            print(f"⚠️  No handler registered for genre: {mode}")
 
 
 # ============================================================================

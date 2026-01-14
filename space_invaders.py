@@ -59,6 +59,25 @@ from domain.shop import (  # type: ignore
     get_dating_choices,
 )
 
+# Import Match-3 functions from domain module
+from domain.match3 import (  # type: ignore
+    create_board,
+    swap_gems,
+    can_swap,
+    find_matches,
+    remove_gems,
+    apply_gravity,
+    refill_board,
+    calculate_match_score,
+    add_score,
+    create_match3_boss,
+    damage_boss_with_match,
+    is_match3_boss_alive,
+    is_board_complete,
+    process_cascade,
+    process_all_cascades,
+)
+
 PLAYER_SPEED = 5
 BULLET_SPEED = 10
 ALIEN_SPEED = 5
@@ -417,31 +436,56 @@ def is_player_invincible(player):
 
 
 # ============================================================================
-# SECTOR SYSTEM
+# SECTOR SYSTEM - Dynamically based on game architecture
 # ============================================================================
+
+# Import section registry to make system extensible
+from game_architecture import SectionRegistry  # type: ignore
+
+# Cache the sections for performance
+_SECTIONS_CACHE = None
+
+
+def _get_sections():
+    """Get all sections from registry (cached)"""
+    global _SECTIONS_CACHE
+    if _SECTIONS_CACHE is None:
+        _SECTIONS_CACHE = SectionRegistry.get_all_sections()
+    return _SECTIONS_CACHE
+
+
+def get_total_sectors():
+    """Get total number of sectors from architecture"""
+    return len(_get_sections())
+
+
+def get_waves_per_sector():
+    """Get waves per sector (2 regular + 1 boss = 3)"""
+    return 3  # Standard: 2 levels + 1 boss
+
+
+def get_total_waves():
+    """Get total waves in a complete loop"""
+    return get_total_sectors() * get_waves_per_sector()
 
 
 def get_sector_from_wave(wave_number):
-    """Calculate which sector (1-3) based on wave number
+    """Calculate which sector based on wave number (dynamically)
 
-    New structure: 2 regular waves + 1 boss per sector
-    Sector 1 (Invaders): Waves 1, 2, 3 (boss)
-    Sector 2 (Sidescroll): Waves 4, 5, 6 (boss)
-    Sector 3 (JRPG): Waves 7, 8, 9 (boss)
+    Automatically adapts to number of sections in game architecture
     """
-    if wave_number <= 3:
-        return 1
-    elif wave_number <= 6:
-        return 2
-    elif wave_number <= 9:
-        return 3
-    else:
-        return 3  # After game complete
+    waves_per_sector = get_waves_per_sector()
+    sector = ((wave_number - 1) // waves_per_sector) + 1
+    total_sectors = get_total_sectors()
+
+    # Cap at max sectors
+    return min(sector, total_sectors)
 
 
 def is_sector_boss(wave_number):
-    """Check if this wave is a sector-ending boss (waves 3, 6, 9)"""
-    return wave_number in [3, 6, 9]
+    """Check if this wave is a sector-ending boss (every 3rd wave)"""
+    waves_per_sector = get_waves_per_sector()
+    return wave_number > 0 and wave_number % waves_per_sector == 0
 
 
 def is_boss_wave(wave_number):
@@ -450,32 +494,33 @@ def is_boss_wave(wave_number):
 
 
 def get_sector_mode(sector_number):
-    """Get gameplay mode for sector"""
-    modes = {1: "invaders", 2: "sidescroll", 3: "jrpg"}
-    return modes.get(sector_number, "invaders")
+    """Get gameplay mode for sector (from architecture)"""
+    sections = _get_sections()
+    if 1 <= sector_number <= len(sections):
+        return sections[sector_number - 1].genre
+    return "invaders"  # Default fallback
 
 
 def is_game_complete(wave_number):
-    """Check if player has completed all 3 sectors (9 waves total)"""
-    return wave_number > 9
+    """Check if player has completed all sectors"""
+    return wave_number > get_total_waves()
 
 
 def get_next_wave_content(wave_number):
     """Determine what content to spawn for a given wave number
 
-    Structure per sector:
-    - Waves 1-2, 4-5, 7-8: Regular mode content
-    - Waves 3, 6, 9: Boss in that mode
-    Then repeat for next sector
+    Dynamically adapts to number of sections in architecture
     """
-    if wave_number > 9:
+    total_waves = get_total_waves()
+
+    if wave_number > total_waves:
         return {"type": "complete"}
 
     sector = get_sector_from_wave(wave_number)
     mode = get_sector_mode(sector)
 
-    # Waves 3, 6, 9 are boss waves (but not wave 0)
-    if wave_number > 0 and wave_number % 3 == 0:
+    # Every 3rd wave is a boss
+    if is_sector_boss(wave_number):
         return {"type": "boss", "mode": mode}
     else:
         return {"type": mode, "mode": mode}

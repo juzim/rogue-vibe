@@ -820,10 +820,11 @@ class TestSectorSystem:
         assert get_sector_mode(3) == "jrpg"
 
     def test_should_detect_game_completion(self):
-        from space_invaders import is_game_complete
+        from space_invaders import is_game_complete, get_total_waves
 
-        assert is_game_complete(10) is True
-        assert is_game_complete(9) is False
+        total_waves = get_total_waves()
+        assert is_game_complete(total_waves + 1) is True
+        assert is_game_complete(total_waves) is False
         assert is_game_complete(1) is False
 
 
@@ -1113,18 +1114,25 @@ class TestWaveProgression:
         assert content["type"] == "boss"
         assert content["mode"] == "jrpg"
 
-    def test_should_determine_game_complete_after_wave_9(self):
-        from space_invaders import get_next_wave_content
+    def test_should_determine_game_complete_after_all_sectors(self):
+        from space_invaders import get_next_wave_content, get_total_waves
 
-        content = get_next_wave_content(wave_number=10)
+        total_waves = get_total_waves()
+        # Should not be complete before last wave
+        content = get_next_wave_content(wave_number=total_waves)
+        assert content["type"] in ["boss", "match3"]  # Last wave content
+
+        # Should be complete after all waves
+        content = get_next_wave_content(wave_number=total_waves + 1)
         assert content["type"] == "complete"
 
     def test_should_check_game_complete(self):
-        from space_invaders import is_game_complete
+        from space_invaders import is_game_complete, get_total_waves
 
-        assert is_game_complete(9) is False
-        assert is_game_complete(10) is True
-        assert is_game_complete(15) is True
+        total_waves = get_total_waves()
+        assert is_game_complete(total_waves) is False
+        assert is_game_complete(total_waves + 1) is True
+        assert is_game_complete(total_waves + 5) is True
 
 
 class TestSidescrollEnhancements:
